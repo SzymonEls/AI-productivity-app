@@ -38,7 +38,8 @@ class PickerOrderTests(McpTestCase):
         # The public project from the base case has no booking at all.
         db.session.commit()
 
-        titles = [entry["title"] for entry in slot_candidates(self.user.id, today + timedelta(days=1), "A")]
+        candidates = slot_candidates(self.user.id, today + timedelta(days=1), "A")
+        titles = [entry["title"] for entry in candidates]
         self.assertEqual(
             titles,
             [
@@ -49,3 +50,4 @@ class PickerOrderTests(McpTestCase):
                 "Alpha planned",
             ],
         )
+        self.assertEqual([entry["group"] for entry in candidates], [0, 0, 1, 1, 2])
