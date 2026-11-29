@@ -1113,8 +1113,8 @@ def slot_candidates(user_id, day, slot):
     labels = project_last_session_labels(user_id, projects)
     today = today_local()
     # Every project is weighed against the rule here, so their bookings come in
-    # one query instead of one per row.
-    bookings = bookings_by_project(user_id) if taken is None else {}
+    # one query instead of one per row. The order of the list asks them too.
+    bookings = bookings_by_project(user_id)
 
     candidates = []
     for project in projects:
@@ -1124,8 +1124,10 @@ def slot_candidates(user_id, day, slot):
             blocker = blocker_for_day(bookings.get(project.id, []), day)
             reason = _blocked_reason(blocker, day, today)
 
+        unplanned = not any(entry.slot_date > today for entry in bookings.get(project.id, []))
         candidates.append(
             {
+                "_order": _candidate_order(project, unplanned),
                 "id": project.id,
                 "title": project.title,
                 "plan_heading": group_heading(project)
@@ -1148,9 +1150,20 @@ def slot_candidates(user_id, day, slot):
             }
         )
 
-    # Available ones first; the rest keep their alphabetical order underneath.
-    candidates.sort(key=lambda entry: (not entry["can_take"],))
+    # Available ones first, and among them: the projects with no session after
+    # today, then the ones with a deadline (the nearest first), then the rest.
+    # Each part keeps its alphabetical order otherwise.
+    candidates.sort(key=lambda entry: (not entry["can_take"], entry.pop("_order")))
     return candidates
+
+
+def _candidate_order(project, unplanned):
+    """Where a project goes in the picker: unplanned, then by deadline, then the rest."""
+    if unplanned:
+        return (0, date.max)
+    if project.session_deadline is not None:
+        return (1, project.session_deadline)
+    return (2, date.max)
 
 
 def postponement_after(count, from_day, to_day):
