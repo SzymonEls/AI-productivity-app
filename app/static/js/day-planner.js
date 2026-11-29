@@ -388,7 +388,15 @@
         const list = document.createElement("div");
         list.className = "picker-list";
 
-        projects.forEach((project) => {
+        projects.forEach((project, index) => {
+            // A light line where one part of the list ends: the projects with no
+            // session after today, the ones with a deadline, the rest, the blocked.
+            if (index > 0 && project.group !== projects[index - 1].group) {
+                const divider = document.createElement("hr");
+                divider.className = "picker-divider";
+                list.appendChild(divider);
+            }
+
             const row = document.createElement(project.can_take ? "button" : "div");
             row.className = `picker-row${project.can_take ? "" : " picker-row-blocked"}`;
             if (project.can_take) {

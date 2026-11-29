@@ -1863,6 +1863,13 @@
     gap: 0.35rem;
 }
 
+.picker-divider {
+    margin: 0.2rem 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    opacity: 1;
+}
+
 .picker-row {
     display: flex;
     align-items: center;

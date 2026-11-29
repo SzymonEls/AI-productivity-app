@@ -1153,7 +1153,11 @@ def slot_candidates(user_id, day, slot):
     # Available ones first, and among them: the projects with no session after
     # today, then the ones with a deadline (the nearest first), then the rest.
     # Each part keeps its alphabetical order otherwise.
-    candidates.sort(key=lambda entry: (not entry["can_take"], entry.pop("_order")))
+    candidates.sort(key=lambda entry: (not entry["can_take"], entry["_order"]))
+    for entry in candidates:
+        # Which of those parts the row is in - the blocked ones are a fourth -
+        # so the picker can draw a line where one ends.
+        entry["group"] = entry.pop("_order")[0] if entry["can_take"] else 3
     return candidates
 
 
