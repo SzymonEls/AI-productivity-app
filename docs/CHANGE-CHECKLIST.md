@@ -122,6 +122,15 @@ Tick off the sections matching your change. Each item is a specific file/command
       One number per release, not per change: a batch of features that ship together share it.
 - [ ] Check whether the change requires updating the feature description in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+### Every new or changed feature: Claude over MCP
+- [ ] Whatever the user can see or change in the app, Claude must be able to see and change through
+      [app/mcp/tools.py](../app/mcp/tools.py) too: add the field to the tool's answer (e.g.
+      `_project_summary`) and to the tool that sets it (`create_project`, `update_project`, ...), or add
+      a new `@tool`. Keep the private-project rule (ARCHITECTURE.md, point 29).
+- [ ] Cover it in [tests/test_mcp.py](../tests/test_mcp.py).
+- [ ] Nothing changes on Claude's side: the connector keeps its URL and token and fetches the
+      tools list again in its next conversation.
+
 ### New dependency
 - [ ] Add a pinned entry (`name==version`) to [requirements.txt](../requirements.txt) — keep the version-pinning style.
 - [ ] Test a clean build: `pip install -r requirements.txt` in a fresh `.venv`.
