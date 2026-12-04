@@ -4816,7 +4816,7 @@ body.pbe-touchbar-open {
 .group-member-add .form-select { max-width: 22rem; }
 
 .project-table-group td { font-weight: 600; }
-.project-table-member td:first-child { padding-left: 1.25rem; }
+.project-table-member td:first-child { padding-left: calc(1.25rem * var(--project-table-depth, 1)); }
 .project-table-indent { margin-right: 0.35rem; color: var(--muted-foreground); }
 
 .group-choice-list {

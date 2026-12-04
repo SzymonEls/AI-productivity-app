@@ -221,6 +221,10 @@ class Project(db.Model):
     # a group is never itself a member. Like ``waiting_for_project_id``, SQLite
     # does not enforce the key, so deleting a group lets its members go by hand.
     group_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=True)
+    # A label typed in the settings that only the All projects table uses:
+    # projects with the same one are listed together under it, the way a
+    # group's are. Unlike ``group_id`` it changes nothing about planning.
+    list_group = db.Column(db.String(80), nullable=False, default="", server_default="")
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
