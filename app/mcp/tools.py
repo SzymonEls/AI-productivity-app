@@ -203,6 +203,7 @@ def _project_summary(project, booked_labels, last_labels):
         "is_starred": bool(project.is_starred),
         "is_problematic": bool(project.is_problematic),
         "sessions_per_week": project.sessions_per_week,
+        "list_group": project.list_group or "",
         "deadline": _deadline(project),
         "current_step": _step(project),
         "booked": booked_labels.get(project.id, []),
@@ -804,6 +805,17 @@ def _commit(failure):
 
 
 TEXT = {"type": "string"}
+LIST_GROUP = {
+    "type": "string",
+    "description": "A label the All projects table gathers projects under (same label, same "
+    "heading, case ignored). Only for that list - it changes nothing about planning. Empty "
+    "clears it. Not the same as a group (is_group), which is planned as one session.",
+}
+
+
+def _list_group(value):
+    """A list group as the settings dialog keeps it: spaces folded, at most 80 characters."""
+    return " ".join(str(value or "").split())[:80]
 
 
 @tool(
@@ -815,6 +827,7 @@ TEXT = {"type": "string"}
         "thoughts": {"type": "string", "description": "Free-form thoughts about the project."},
         "plan": {"type": "string", "description": "The Markdown plan; '# ' headings are its steps."},
         "sessions_per_week": {"type": "number", "description": "Fewest sessions a week, above 0 up to 7."},
+        "list_group": LIST_GROUP,
     },
     required=("title",),
 )
@@ -828,6 +841,7 @@ def create_project(user, arguments):
         sessions_per_week=_sessions_per_week(arguments["sessions_per_week"])
         if "sessions_per_week" in arguments
         else 1.0,
+        list_group=_list_group(arguments.get("list_group")),
     )
     db.session.add(project)
     _commit("Failed to create the project.")
@@ -848,6 +862,7 @@ def create_project(user, arguments):
         "is_starred": {"type": "boolean"},
         "is_problematic": {"type": "boolean"},
         "is_archived": {"type": "boolean", "description": "Archived projects drop out of the planning."},
+        "list_group": LIST_GROUP,
     },
     required=("project_id",),
 )
@@ -864,6 +879,8 @@ def update_project(user, arguments):
         project.long_goal = (arguments["plan"] or "").strip()
     if "sessions_per_week" in arguments:
         project.sessions_per_week = _sessions_per_week(arguments["sessions_per_week"])
+    if "list_group" in arguments:
+        project.list_group = _list_group(arguments["list_group"])
     for flag in ("is_starred", "is_problematic", "is_archived"):
         if flag in arguments:
             setattr(project, flag, bool(arguments[flag]))

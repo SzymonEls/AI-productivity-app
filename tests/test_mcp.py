@@ -281,3 +281,23 @@ class PlanningTests(McpTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ListGroupTests(McpTestCase):
+    def test_list_group_is_set_listed_and_cleared(self):
+        answer = self.call("update_project", project_id=self.public.id, list_group="  Work   stuff ")
+        self.assertTrue(answer["ok"], answer)
+        db.session.refresh(self.public)
+        self.assertEqual(self.public.list_group, "Work stuff")
+
+        listed = self.call("get_project", project_id=self.public.id)
+        self.assertIn("Work stuff", json.dumps(listed))
+
+        self.call("update_project", project_id=self.public.id, list_group="")
+        db.session.refresh(self.public)
+        self.assertEqual(self.public.list_group, "")
+
+    def test_create_project_takes_a_list_group(self):
+        answer = self.call("create_project", title="Grouped", list_group="Home")
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(Project.query.filter_by(title="Grouped").one().list_group, "Home")
