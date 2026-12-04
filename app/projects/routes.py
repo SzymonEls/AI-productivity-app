@@ -532,14 +532,14 @@ def _serialize_schedule_day(day, booked, today, notes=(), events=(), tasks=(), d
 def timeline_view():
     """The Projects page: the waiting diagram, a table of every project, or the timeline.
 
-    Three tabs as three URLs (``?view=all``, ``?view=timeline``; the diagram is
-    the default) rather than a switch in the page, so a banner on a project page
+    Three tabs as three URLs (``?view=waiting``, ``?view=timeline``; the table
+    is the default) rather than a switch in the page, so a banner on a project page
     can link straight to the diagram and the timeline's script only runs on its tab.
     """
 
-    view = request.args.get("view", "waiting")
+    view = request.args.get("view", "all")
     if view not in {"waiting", "all", "timeline"}:
-        view = "waiting"
+        view = "all"
 
     if view == "waiting":
         return render_template(
@@ -559,7 +559,7 @@ def timeline_view():
             view="all",
             projects=projects,
             table_rows=_project_table_rows(projects),
-            project_last_session_labels=project_last_session_labels(current_user.id, projects),
+            planned_sessions=_planned_session_labels(current_user.id, today_local()),
         )
 
     projects = (
@@ -583,12 +583,54 @@ def timeline_view():
     )
 
 
+def _planned_session_labels(user_id, today):
+    """Each project's sessions still to come, as "Mon 7 Dec A, Thu 10 Dec B".
+
+    From today on, leaving out a session today already ticked done or failed.
+    """
+    bookings = (
+        ProjectDaySlot.query.filter(
+            ProjectDaySlot.user_id == user_id,
+            ProjectDaySlot.slot_date >= today,
+            ProjectDaySlot.is_done.is_(False),
+            ProjectDaySlot.is_failed.is_(False),
+        )
+        .order_by(ProjectDaySlot.slot_date.asc(), ProjectDaySlot.slot.asc())
+        .all()
+    )
+    labels = {}
+    for booking in bookings:
+        day = booking.slot_date
+        labels.setdefault(booking.project_id, []).append(
+            f"{day.strftime('%a')} {day.day} {day.strftime('%b')} {booking.slot}"
+        )
+    return {project_id: ", ".join(items) for project_id, items in labels.items()}
+
+
+def _list_group_names(user_id):
+    """Every list group the user's active projects name, sorted, for the settings' suggestions."""
+    names = {}
+    for (name,) in db.session.query(Project.list_group).filter(
+        Project.user_id == user_id,
+        Project.is_archived.is_(False),
+        Project.list_group != "",
+    ).order_by(Project.list_group.asc()):
+        # The table matches names whatever their case, so offer each once.
+        names.setdefault(name.lower(), name)
+    return sorted(names.values(), key=str.lower)
+
+
 def _project_table_rows(projects):
-    """The All projects table as ``(project, depth)`` rows.
+    """The All projects table as ``(project, depth, heading)`` rows.
 
     A group comes where its name sorts, with its projects straight under it
-    (depth 1), so a project in a group is listed once - in its group - rather
+    (depth + 1), so a project in a group is listed once - in its group - rather
     than also on its own further down.
+
+    Projects whose settings name a list group are gathered under a heading row
+    of that name (``project`` None, ``heading`` the name), placed where the name
+    sorts among the projects, the way a group's are. A group's members stay
+    under their group whatever list group they name themselves.
     """
     by_group = {}
     for project in projects:
@@ -596,13 +638,32 @@ def _project_table_rows(projects):
             by_group.setdefault(project.group_id, []).append(project)
     shown_groups = {project.id for project in projects if project.is_group}
 
+    top = [project for project in projects if project.group_id not in shown_groups]
+    by_list = {}
+    for project in top:
+        name = (project.list_group or "").strip()
+        if name:
+            by_list.setdefault(name.lower(), (name, []))[1].append(project)
+
+    entries = [(project.title.lower(), project) for project in top if not (project.list_group or "").strip()]
+    entries += [(key, (name, members)) for key, (name, members) in by_list.items()]
+    entries.sort(key=lambda entry: entry[0])
+
     rows = []
-    for project in projects:
-        if project.group_id in shown_groups:
-            continue
-        rows.append((project, 0))
+
+    def add(project, depth):
+        rows.append((project, depth, None))
         if project.is_group:
-            rows.extend((member, 1) for member in by_group.get(project.id, []))
+            rows.extend((member, depth + 1, None) for member in by_group.get(project.id, []))
+
+    for _, entry in entries:
+        if isinstance(entry, Project):
+            add(entry, 0)
+        else:
+            name, members = entry
+            rows.append((None, 0, {"name": name, "count": len(members)}))
+            for project in members:
+                add(project, 1)
     return rows
 
 
@@ -1716,6 +1777,7 @@ def project_detail(project_id):
     return render_template(
         "projects/project_detail.html",
         project=project,
+        list_group_options=_list_group_names(current_user.id),
         # The tabs of a group's session, on the group and on each member.
         group_tabs=group_tabs(current_user.id, project, today_local()),
         group_member_choices=member_choices(project) if project.is_group else [],
@@ -1798,6 +1860,9 @@ def edit_project(project_id):
     sessions_per_week = _parse_sessions_per_week(request.form.get("sessions_per_week"))
     if sessions_per_week is None:
         sessions_per_week = project.sessions_per_week or 1
+    # Also only from the settings dialog: absent means keep it.
+    list_group = request.form.get("list_group")
+    list_group = (project.list_group or "") if list_group is None else " ".join(list_group.split())[:80]
 
     # A navigator.sendBeacon() save fired while the page is being closed: it can't
     # set request headers, so we detect it by a form flag and answer quietly (no
@@ -1831,6 +1896,7 @@ def edit_project(project_id):
         project.is_private = is_private
         project.is_problematic = is_problematic
         project.sessions_per_week = sessions_per_week
+        project.list_group = list_group
         try:
             db.session.commit()
         except SQLAlchemyError:
@@ -1863,6 +1929,7 @@ def edit_project(project_id):
                         "is_private": project.is_private,
                         "is_problematic": project.is_problematic,
                         "sessions_per_week": project.sessions_per_week,
+                        "list_group": project.list_group or "",
                         "updated_label": "just now",
                     },
                 }

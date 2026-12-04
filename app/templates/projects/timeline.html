@@ -12,8 +12,8 @@
             {# Three tabs as three URLs: the diagram can be linked to, and the
                timeline's editing script never runs on a page without one. #}
             <nav class="settings-segments project-view-tabs" aria-label="Projects view">
-                <a class="settings-segment {% if view == 'waiting' %}is-active{% endif %}" href="{{ url_for('projects.timeline_view') }}" {% if view == 'waiting' %}aria-current="page"{% endif %}>Waiting</a>
-                <a class="settings-segment {% if view == 'all' %}is-active{% endif %}" href="{{ url_for('projects.timeline_view', view='all') }}" {% if view == 'all' %}aria-current="page"{% endif %}>All projects</a>
+                <a class="settings-segment {% if view == 'waiting' %}is-active{% endif %}" href="{{ url_for('projects.timeline_view', view='waiting') }}" {% if view == 'waiting' %}aria-current="page"{% endif %}>Waiting</a>
+                <a class="settings-segment {% if view == 'all' %}is-active{% endif %}" href="{{ url_for('projects.timeline_view') }}" {% if view == 'all' %}aria-current="page"{% endif %}>All projects</a>
                 <a class="settings-segment {% if view == 'timeline' %}is-active{% endif %}" href="{{ url_for('projects.timeline_view', view='timeline') }}" {% if view == 'timeline' %}aria-current="page"{% endif %}>Timeline</a>
             </nav>
             <a href="{{ url_for('projects.archived_projects') }}" class="btn btn-outline-secondary btn-sm">{{ icon("archive") }}Archived</a>
@@ -101,13 +101,22 @@
                         <th scope="col">Project</th>
                         <th scope="col">Private</th>
                         <th scope="col">Status</th>
-                        <th scope="col">Last session</th>
+                        <th scope="col">Planned sessions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {# A group, then its projects indented under it. #}
-                    {% for project, depth in table_rows %}
-                        <tr class="{% if project.is_group %}project-table-group{% endif %}{% if depth %} project-table-member{% endif %}">
+                    {# A group, then its projects indented under it; a list group's
+                       heading, then the projects that name it. #}
+                    {% for project, depth, heading in table_rows %}
+                        {% if heading %}
+                        <tr class="project-table-group project-table-list-group">
+                            <td colspan="4">
+                                <span class="text-muted me-1">{{ icon("layers", 14) }}</span>{{ heading.name }}
+                                <span class="small text-muted ms-1">· {{ heading.count }} project{{ "s" if heading.count != 1 }}</span>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr class="{% if project.is_group %}project-table-group{% endif %}{% if depth %} project-table-member{% endif %}"{% if depth > 1 %} style="--project-table-depth: {{ depth }}"{% endif %}>
                             <td>
                                 {% if depth %}<span class="project-table-indent" aria-hidden="true">↳</span>{% endif %}
                                 {% if project.is_group %}<span class="text-muted me-1">{{ icon("layers", 14) }}</span>{% endif %}
@@ -124,10 +133,11 @@
                                 </div>
                             </td>
                             <td class="small">
-                                {% if project.waiting_for %}Waiting for {{ project.waiting_for.title }}{% elif project.is_group %}Group{% elif depth %}In group{% else %}Active{% endif %}
+                                {% if project.waiting_for %}Waiting for {{ project.waiting_for.title }}{% elif project.is_group %}Group{% elif project.group_id %}In group{% else %}Active{% endif %}
                             </td>
-                            <td class="small text-muted">{{ project_last_session_labels.get(project.id, "Last session: none") | replace("Last session: ", "") }}</td>
+                            <td class="small text-muted">{{ planned_sessions.get(project.id, "none") }}</td>
                         </tr>
+                        {% endif %}
                     {% endfor %}
                 </tbody>
             </table>

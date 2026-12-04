@@ -733,6 +733,24 @@
                         >
                         <div class="form-text">Fractions work too: 0.5 is one session every two weeks, 0.25 one every four. A session booked so long after the one before that the project falls below this turns red with a ! on the schedule and the home page.</div>
                     </div>
+
+                    <div class="mt-3">
+                        <label class="form-label" for="projectListGroup">List group</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="projectListGroup"
+                            name="list_group"
+                            maxlength="80"
+                            list="projectListGroupOptions"
+                            value="{{ project.list_group or '' }}"
+                            placeholder="e.g. Work"
+                        >
+                        <datalist id="projectListGroupOptions">
+                            {% for name in list_group_options %}<option value="{{ name }}">{% endfor %}
+                        </datalist>
+                        <div class="form-text">Projects with the same list group are shown together under it in Projects › All projects. It changes nothing else.</div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
