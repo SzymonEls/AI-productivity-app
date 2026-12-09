@@ -18,6 +18,7 @@ from ..extensions import db
 from ..models import Project, ProjectDaySlot, Task
 from ..time_tracking.service import app_timezone, ensure_utc, tracked_seconds_by_day, utc_now
 from .groups import active_group_member_ids, group_heading, sync_members_with_done
+from .mini_projects import credit_session
 
 
 SLOTS = ("A", "B", "C")
@@ -1241,6 +1242,7 @@ def set_session_done(user_id, project_id, day, done):
     if booking.is_done:
         booking.is_failed = False
     meet_deadline(booking)
+    credit_session(booking)
     sync_members_with_done(booking)
     return True, "Session marked done." if booking.is_done else "Session reopened.", booking.is_done
 
@@ -1266,6 +1268,7 @@ def set_session_failed(user_id, project_id, day, failed):
     if booking.is_failed:
         booking.is_done = False
         booking.done_member_ids = []
+        credit_session(booking)
         booking.project.is_problematic = True
         return True, "Session marked failed — the project is now problematic.", True
     return True, "Session reopened.", False
@@ -1292,6 +1295,7 @@ def set_block_done(user_id, day, slot, done):
     if booking.is_done:
         booking.is_failed = False
     meet_deadline(booking)
+    credit_session(booking)
     sync_members_with_done(booking)
     return (
         True,
@@ -1358,6 +1362,7 @@ def move_booking(user_id, from_day, from_slot, to_day, to_slot):
             postponement_after(target.postponed_count, to_day, from_day),
             target.project.title,
             list(target.done_member_ids or []),
+            target.mini_project_id,
         )
         if target is not None
         else None
@@ -1376,10 +1381,11 @@ def move_booking(user_id, from_day, from_slot, to_day, to_slot):
         source.is_done = False
         source.is_failed = False
         source.done_member_ids = []
+        credit_session(source)
     db.session.flush()
 
     if displaced is not None:
-        project_id, was_done, was_failed, was_postponed, displaced_title, was_members = displaced
+        project_id, was_done, was_failed, was_postponed, displaced_title, was_members, was_mini = displaced
         db.session.add(
             ProjectDaySlot(
                 user_id=user_id,
@@ -1389,6 +1395,7 @@ def move_booking(user_id, from_day, from_slot, to_day, to_slot):
                 is_done=was_done if to_day == from_day else False,
                 is_failed=was_failed if to_day == from_day else False,
                 done_member_ids=was_members if to_day == from_day else [],
+                mini_project_id=was_mini if to_day == from_day else None,
                 postponed_count=was_postponed,
             )
         )

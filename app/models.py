@@ -225,6 +225,11 @@ class Project(db.Model):
     # projects with the same one are listed together under it, the way a
     # group's are. Unlike ``group_id`` it changes nothing about planning.
     list_group = db.Column(db.String(80), nullable=False, default="", server_default="")
+    # New plan mode: every "# " section of the plan but the last is a
+    # mini-project with a deadline and a count of sessions of its own
+    # (``ProjectMiniProject``); the last stays a plain list. Switched in the
+    # settings, see app/projects/mini_projects.py.
+    is_new_plan_mode = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -234,6 +239,13 @@ class Project(db.Model):
     )
 
     owner = db.relationship("User", back_populates="projects")
+    mini_projects = db.relationship(
+        "ProjectMiniProject",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        lazy=True,
+        order_by=lambda: ProjectMiniProject.position,
+    )
     group = db.relationship(
         "Project",
         remote_side=[id],
@@ -423,6 +435,10 @@ class ProjectDaySlot(db.Model):
     # to the project on purpose: freeing the block and booking the project again
     # is a new plan, and a new plan starts from nothing being late.
     postponed_count = db.Column(db.Integer, default=0, nullable=False)
+    # In new plan mode, the mini-project this session counted towards when it
+    # was ticked done - so reopening it takes the right one back. None when it
+    # is not done or counted towards none.
+    mini_project_id = db.Column(db.Integer, db.ForeignKey("project_mini_projects.id"), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -439,6 +455,34 @@ class ProjectDaySlot(db.Model):
         db.Index("ix_project_day_slots_user_date", "user_id", "slot_date"),
         db.Index("ix_project_day_slots_project_date", "project_id", "slot_date"),
     )
+
+
+class ProjectMiniProject(db.Model):
+    """One section of a plan in new plan mode, with what the plan text lacks.
+
+    The section's text stays in ``Project.long_goal``; this row only carries
+    the deadline, the sessions it needs and when it was first seen. It is tied
+    to its section by heading title and position (``sync_mini_projects`` in
+    app/projects/mini_projects.py), since a heading has no id of its own.
+    The sessions done are the done bookings credited to it plus
+    ``sessions_done_adjust``, the user's own correction.
+    """
+
+    __tablename__ = "project_mini_projects"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    project_id = db.Column(db.Integer, db.ForeignKey("projects.id"), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    title = db.Column(db.String(300), nullable=False, default="")
+    deadline = db.Column(db.Date, nullable=True)
+    sessions_needed = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    sessions_done_adjust = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    project = db.relationship("Project", back_populates="mini_projects")
+
+    __table_args__ = (db.Index("ix_project_mini_projects_project", "project_id", "position"),)
 
 
 # A day sheet is narrow and a note is a line on it rather than a paragraph; the

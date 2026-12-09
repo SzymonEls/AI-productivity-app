@@ -736,6 +736,21 @@
                         <div class="form-text">Set by a failed session, cleared by one marked done.</div>
                     </div>
 
+                    {% if not project.is_group %}
+                    <input type="hidden" name="is_new_plan_mode" value="{{ 'true' if project.is_new_plan_mode else 'false' }}" data-settings-new-plan-input>
+                    <div class="form-check form-switch">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            id="projectNewPlanMode"
+                            data-settings-new-plan-toggle
+                            {% if project.is_new_plan_mode %}checked{% endif %}
+                        >
+                        <label class="form-check-label" for="projectNewPlanMode">New plan mode</label>
+                        <div class="form-text">Every section but the last becomes a mini-project with its own deadline and sessions. The last section stays a plain list.</div>
+                    </div>
+                    {% endif %}
+
                     <div class="mt-3">
                         <label class="form-label" for="projectSessionsPerWeek">Minimum sessions a week</label>
                         <input
@@ -848,6 +863,7 @@
         const archiveOpenButton = document.querySelector("[data-archive-open-button]");
         const markdownDownloadButton = document.querySelector("[data-download-project-markdown]");
         const settingsForm = document.querySelector("[data-project-settings-form]");
+        let miniProjectsData = {{ mini_projects | tojson }};
         let isSaving = false;
         let leaving = false;
         let longGoalEditor = null;
@@ -1432,6 +1448,10 @@
         };
 
         const updateDisplayValues = (project) => {
+            if (Array.isArray(project.mini_projects)) {
+                miniProjectsData = project.mini_projects;
+                blockEditor?.setMiniProjects(miniProjectsData);
+            }
             if (titleDisplay) {
                 titleDisplay.textContent = project.title;
             }
@@ -1762,6 +1782,17 @@
                 if (starredInput) {
                     starredInput.value = starredToggle?.checked ? "true" : "false";
                 }
+                const newPlanInput = settingsForm.querySelector("[data-settings-new-plan-input]");
+                const newPlanToggle = settingsForm.querySelector("[data-settings-new-plan-toggle]");
+                const previousNewPlan = newPlanInput?.value === "true";
+                if (newPlanInput) {
+                    if (previousNewPlan && !newPlanToggle?.checked && !window.confirm(
+                        "Turn off new plan mode? The sections and booked sessions stay, and the nearest mini-project deadline becomes the project's. The other deadlines and the session counts are lost."
+                    )) {
+                        return;
+                    }
+                    newPlanInput.value = newPlanToggle?.checked ? "true" : "false";
+                }
                 if (submitButton) {
                     submitButton.disabled = true;
                 }
@@ -1786,6 +1817,11 @@
                         window.location.reload();
                         return;
                     }
+                    // So is switching new plan mode: it can move the deadline too.
+                    if (newPlanInput && Boolean(payload.project.is_new_plan_mode) !== previousNewPlan) {
+                        window.location.reload();
+                        return;
+                    }
                     updateDisplayValues(payload.project);
                     bootstrap.Modal.getInstance(settingsForm.closest(".modal"))?.hide();
                     showAlert(payload.message, "success");
@@ -1807,6 +1843,12 @@
                     }
                     if (problematicToggle) {
                         problematicToggle.checked = previousProblematic;
+                    }
+                    if (newPlanInput) {
+                        newPlanInput.value = previousNewPlan ? "true" : "false";
+                    }
+                    if (newPlanToggle) {
+                        newPlanToggle.checked = previousNewPlan;
                     }
                     showAlert(error.message, "danger");
                 } finally {
@@ -2085,6 +2127,30 @@
         // --- Notion-like block editor (default; switch to Markdown in App settings) ---
         const planEditorContainer = document.querySelector("[data-plan-block-editor]");
         const planSaveStatus = document.querySelector("[data-plan-save-status]");
+        // New plan mode's mini-projects, as the server last answered with them.
+        const miniProjectUrlBase = {{ url_for('projects.project_detail', project_id=project.id) | tojson }} + "/mini-projects/";
+
+        const saveMiniProject = async (miniProjectId, fields) => {
+            hideAlert();
+            const formData = new FormData();
+            Object.entries(fields).forEach(([name, value]) => formData.append(name, String(value)));
+            try {
+                const response = await fetch(miniProjectUrlBase + miniProjectId, {
+                    method: "POST",
+                    headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
+                    body: formData,
+                });
+                const payload = await readJsonResponse(response, "The server did not return a valid JSON response.");
+                if (!response.ok || !payload.ok) {
+                    throw new Error(payload.message || "Failed to save the mini-project.");
+                }
+                miniProjectsData = payload.mini_projects;
+                return miniProjectsData;
+            } catch (error) {
+                showAlert(error.message, "danger");
+                return miniProjectsData;
+            }
+        };
         let blockEditor = null;
 
         const planStatusText = {
@@ -2151,6 +2217,9 @@
                 onChange: (markdown) => setLongGoalMarkdown(markdown),
                 onStatus: renderPlanStatus,
                 onArchiveSection: archivePlanSectionFromEditor,
+                // New plan mode: the strips under the sections' headings.
+                miniProjects: miniProjectsData,
+                onMiniProjectChange: saveMiniProject,
             });
             renderPlanStatus("saved");
         };

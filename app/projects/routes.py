@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..extensions import db
 from ..markdown_utils import TAG_PATTERN, render_project_markdown
-from ..models import Project, ProjectDaySlot, ProjectTimelineGroup, ProjectTimelineItem
+from ..models import Project, ProjectDaySlot, ProjectMiniProject, ProjectTimelineGroup, ProjectTimelineItem
 from ..time_tracking.service import (
     daily_totals_by_project,
     first_plan_section_title,
@@ -18,6 +18,15 @@ from ..time_tracking.service import (
     utc_now,
 )
 from ..integrations.feeds import events_by_date, has_grouped_feeds, has_stale_feeds
+from .mini_projects import (
+    MAX_SESSIONS as MINI_PROJECT_MAX_SESSIONS,
+    enter_new_plan_mode,
+    leave_new_plan_mode,
+    parse_deadline as parse_mini_project_deadline,
+    serialize_mini_projects,
+    set_sessions_done,
+    sync_mini_projects,
+)
 from .day_notes import add_note, delete_note, notes_from, shift_notes_forward, update_note
 from .groups import (
     add_member,
@@ -1764,6 +1773,13 @@ def _group_choices():
 @login_required
 def project_detail(project_id):
     project = _get_user_project_or_404(project_id)
+    # A plan changed somewhere that does not sync (an older client, a tool)
+    # lines its mini-projects up here, before the strips are drawn.
+    if sync_mini_projects(project):
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
     # Today's booking, if any - "Done" only means something when there is a
     # session today to finish.
     today_booking = next(
@@ -1796,6 +1812,7 @@ def project_detail(project_id):
         else [],
         # The widget above Thoughts: every session booked from today on.
         upcoming_sessions=upcoming_bookings(current_user.id, project.id),
+        mini_projects=serialize_mini_projects(project),
         waiting_for_choices=_waiting_for_choices(project),
         waiting_note_max_length=WAITING_NOTE_MAX_LENGTH,
         today=today_local(),
@@ -1866,6 +1883,8 @@ def edit_project(project_id):
     # Also only from the settings dialog: absent means keep it.
     list_group = request.form.get("list_group")
     list_group = (project.list_group or "") if list_group is None else " ".join(list_group.split())[:80]
+    # Also only from the settings dialog. A group has no plan of its own.
+    new_plan_mode = _form_bool("is_new_plan_mode", default=project.is_new_plan_mode) and not project.is_group
 
     # A navigator.sendBeacon() save fired while the page is being closed: it can't
     # set request headers, so we detect it by a form flag and answer quietly (no
@@ -1900,6 +1919,12 @@ def edit_project(project_id):
         project.is_problematic = is_problematic
         project.sessions_per_week = sessions_per_week
         project.list_group = list_group
+        if new_plan_mode and not project.is_new_plan_mode:
+            enter_new_plan_mode(project)
+        elif not new_plan_mode and project.is_new_plan_mode:
+            leave_new_plan_mode(project)
+        else:
+            sync_mini_projects(project)
         try:
             db.session.commit()
         except SQLAlchemyError:
@@ -1933,6 +1958,9 @@ def edit_project(project_id):
                         "is_problematic": project.is_problematic,
                         "sessions_per_week": project.sessions_per_week,
                         "list_group": project.list_group or "",
+                        "is_new_plan_mode": project.is_new_plan_mode,
+                        "mini_projects": serialize_mini_projects(project),
+                        "session_deadline": project.session_deadline.isoformat() if project.session_deadline else None,
                         "updated_label": "just now",
                     },
                 }
@@ -1940,6 +1968,55 @@ def edit_project(project_id):
         flash(success_message, "success")
 
     return redirect(url_for("projects.project_detail", project_id=project.id))
+
+
+@projects_bp.route("/<int:project_id>/mini-projects/<int:mini_project_id>", methods=["POST"])
+@login_required
+def update_mini_project(project_id, mini_project_id):
+    """Change one mini-project's deadline, sessions needed or sessions done.
+
+    Only the fields sent change: ``deadline`` (YYYY-MM-DD, empty clears it),
+    ``sessions_needed`` and ``sessions_done``. Answers with every mini-project
+    of the project, as the strips draw them.
+    """
+    project = _get_user_project_or_404(project_id)
+    mini_project = ProjectMiniProject.query.filter_by(
+        id=mini_project_id, project_id=project.id, user_id=current_user.id
+    ).first_or_404()
+    error = apply_mini_project_changes(mini_project, request.form)
+    if error:
+        return jsonify({"ok": False, "message": error}), 400
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"ok": False, "message": "Failed to save the mini-project."}), 500
+    return jsonify({"ok": True, "mini_projects": serialize_mini_projects(project)})
+
+
+def apply_mini_project_changes(mini_project, values):
+    """Validate and set the fields given; the error message, or None.
+
+    Shared with the MCP tool, so Claude is held to the same limits.
+    """
+    if "deadline" in values:
+        try:
+            deadline = parse_mini_project_deadline(values.get("deadline"))
+        except (TypeError, ValueError):
+            return "The deadline should be a date as YYYY-MM-DD."
+        mini_project.deadline = deadline
+    for name in ("sessions_needed", "sessions_done"):
+        if name not in values:
+            continue
+        number = values.get(name)
+        number = None if isinstance(number, bool) else _coerce_int(number)
+        if number is None or not 0 <= number <= MINI_PROJECT_MAX_SESSIONS:
+            return f"{name.replace('_', ' ').capitalize()} has to be a whole number from 0 to {MINI_PROJECT_MAX_SESSIONS}."
+        if name == "sessions_needed":
+            mini_project.sessions_needed = number
+        else:
+            set_sessions_done(mini_project, number)
+    return None
 
 
 @projects_bp.route("/<int:project_id>/archive-section", methods=["POST"])
@@ -1957,6 +2034,7 @@ def archive_project_section(project_id):
 
     project.long_goal = active_plan
     project.archived_long_goal = _append_markdown_section(project.archived_long_goal or "", archived_section)
+    sync_mini_projects(project)
 
     try:
         db.session.commit()
@@ -1978,6 +2056,7 @@ def archive_project_section(project_id):
                 "has_archived_long_goal": bool((project.archived_long_goal or "").strip()),
                 "is_starred": project.is_starred,
                 "is_private": project.is_private,
+                "mini_projects": serialize_mini_projects(project),
                 "updated_label": "just now",
             },
         }
@@ -2003,6 +2082,7 @@ def restore_project_section(project_id):
 
     project.archived_long_goal = archived_plan
     project.long_goal = _append_markdown_section(project.long_goal or "", restored_section)
+    sync_mini_projects(project)
 
     try:
         db.session.commit()
@@ -2024,6 +2104,7 @@ def restore_project_section(project_id):
                 "has_archived_long_goal": bool((project.archived_long_goal or "").strip()),
                 "is_starred": project.is_starred,
                 "is_private": project.is_private,
+                "mini_projects": serialize_mini_projects(project),
                 "updated_label": "just now",
             },
         }

@@ -4865,3 +4865,93 @@ body.pbe-touchbar-open {
     border-radius: var(--radius-sm);
     background: var(--surface-2);
 }
+
+/* New plan mode: the strip under a mini-project's heading. Chips in the
+ * section's own accent, so the strip reads as part of that card. */
+.mini-project-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.1rem 0 0.6rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px dashed color-mix(in srgb, var(--project-section-accent, var(--primary)) 30%, var(--border));
+    font-size: 0.8rem;
+    user-select: none;
+}
+
+.mini-project-chip,
+.mini-project-sessions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 1.7rem;
+    padding: 0 0.55rem;
+    border: 1px solid color-mix(in srgb, var(--project-section-accent, var(--primary)) 25%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 85%, transparent);
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+button.mini-project-chip:hover,
+button.mini-project-chip:focus-visible { background: var(--surface); }
+.mini-project-chip i { color: var(--project-section-accent, var(--primary)); }
+.mini-project-chip-muted { color: var(--muted-foreground); }
+.mini-project-chip.is-empty { border-style: dashed; color: var(--muted-foreground); }
+.mini-project-chip.is-soon { border-color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, var(--surface)); }
+.mini-project-chip.is-soon i { color: #d97706; }
+.mini-project-chip.is-late { border-color: #ef4444; background: color-mix(in srgb, #ef4444 12%, var(--surface)); }
+.mini-project-chip.is-late i { color: #dc2626; }
+.mini-project-age { cursor: default; }
+
+.mini-project-deadline-edit { padding-right: 0.25rem; }
+.mini-project-deadline-edit input {
+    border: 0;
+    background: transparent;
+    color: var(--foreground);
+    font-size: 0.8rem;
+    outline: none;
+    color-scheme: light dark;
+}
+.mini-project-deadline-clear {
+    width: 1.3rem;
+    height: 1.3rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted-foreground);
+}
+.mini-project-deadline-clear:hover { color: var(--foreground); }
+
+.mini-project-sessions { margin-left: auto; padding-right: 0.2rem; }
+.mini-project-sessions.is-complete { border-color: color-mix(in srgb, #16a34a 45%, var(--border)); }
+.mini-project-dots { display: inline-flex; gap: 3px; }
+.mini-project-dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    padding: 0;
+    border: 1.5px solid var(--project-section-accent, var(--primary));
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+}
+.mini-project-dot.is-done { background: var(--project-section-accent, var(--primary)); }
+.mini-project-dot:hover { transform: scale(1.2); }
+.mini-project-count { color: var(--muted-foreground); }
+.mini-project-count strong { color: var(--foreground); font-weight: 600; }
+.mini-project-steppers { display: inline-flex; }
+.mini-project-steppers button {
+    width: 1.3rem;
+    height: 1.3rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted-foreground);
+    line-height: 1;
+}
+.mini-project-steppers button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
+.mini-project-steppers button:disabled { opacity: 0.35; }
