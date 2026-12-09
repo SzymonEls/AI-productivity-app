@@ -26,7 +26,6 @@ from .mini_projects import (
     leave_new_plan_mode,
     parse_deadline as parse_mini_project_deadline,
     serialize_mini_projects,
-    set_sessions_done,
     sync_mini_projects,
 )
 from .day_notes import add_note, delete_note, notes_from, shift_notes_forward, update_note
@@ -1990,7 +1989,8 @@ def update_mini_project(project_id, mini_project_id):
     """Change one mini-project's deadline, sessions needed or sessions done.
 
     Only the fields sent change: ``deadline`` (YYYY-MM-DD, empty clears it),
-    ``sessions_needed`` and ``sessions_done``. Answers with every mini-project
+    and ``sessions_needed``. The sessions done count themselves, from the
+    sessions marked done. Answers with every mini-project
     of the project, as the strips draw them.
     """
     project = _get_user_project_or_404(project_id)
@@ -2019,17 +2019,12 @@ def apply_mini_project_changes(mini_project, values):
         except (TypeError, ValueError):
             return "The deadline should be a date as YYYY-MM-DD."
         mini_project.deadline = deadline
-    for name in ("sessions_needed", "sessions_done"):
-        if name not in values:
-            continue
-        number = values.get(name)
+    if "sessions_needed" in values:
+        number = values.get("sessions_needed")
         number = None if isinstance(number, bool) else _coerce_int(number)
         if number is None or not 0 <= number <= MINI_PROJECT_MAX_SESSIONS:
-            return f"{name.replace('_', ' ').capitalize()} has to be a whole number from 0 to {MINI_PROJECT_MAX_SESSIONS}."
-        if name == "sessions_needed":
-            mini_project.sessions_needed = number
-        else:
-            set_sessions_done(mini_project, number)
+            return f"Sessions needed has to be a whole number from 0 to {MINI_PROJECT_MAX_SESSIONS}."
+        mini_project.sessions_needed = number
     return None
 
 

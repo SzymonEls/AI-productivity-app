@@ -12,7 +12,7 @@ section, and a row whose section is gone is dropped.
 Sessions stay the whole project's: they are booked, moved and warned about as
 before. A session ticked done counts towards the first mini-project that still
 needs one (``credit_session``) and remembers which, so reopening it takes that
-one back. The user can correct the count by hand (``set_sessions_done``).
+one back. The count is only ever that: there is no setting it by hand.
 
 Switching the mode off (``leave_new_plan_mode``) keeps the plan text and the
 bookings, hands the nearest deadline still to come to the project, and drops the
@@ -98,7 +98,6 @@ def sync_mini_projects(project):
                 position=index,
                 title=title,
                 sessions_needed=1,
-                sessions_done_adjust=0,
             )
             db.session.add(row)
             changed = True
@@ -145,7 +144,7 @@ def credited_counts(project):
 
 
 def sessions_done(row, counts):
-    return max(0, counts.get(row.id, 0) + (row.sessions_done_adjust or 0))
+    return counts.get(row.id, 0)
 
 
 def credit_session(booking):
@@ -171,12 +170,6 @@ def credit_session(booking):
         if sessions_done(row, counts) < row.sessions_needed:
             booking.mini_project_id = row.id
             return
-
-
-def set_sessions_done(row, done):
-    """Make the mini-project show ``done`` sessions, whatever was credited."""
-    counts = credited_counts(row.project)
-    row.sessions_done_adjust = int(done) - counts.get(row.id, 0)
 
 
 def enter_new_plan_mode(project):

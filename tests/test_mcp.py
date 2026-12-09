@@ -350,11 +350,14 @@ class NewPlanModeTests(McpTestCase):
         day = (today_local() + timedelta(days=5)).isoformat()
         answer = self.call(
             "update_mini_project", project_id=self.public.id, mini_project_id=first["id"],
-            deadline=day, sessions_needed=3, sessions_done=2,
+            deadline=day, sessions_needed=3,
         )
         self.assertTrue(answer["ok"], answer)
         first = self.minis()[0]
-        self.assertEqual((first["deadline"], first["sessions_needed"], first["sessions_done"]), (day, 3, 2))
+        self.assertEqual((first["deadline"], first["sessions_needed"], first["sessions_done"]), (day, 3, 0))
+        # Sessions done count themselves; the tool offers no way to set them.
+        schema = next(entry for entry in tools.definitions() if entry["name"] == "update_mini_project")
+        self.assertNotIn("sessions_done", schema["inputSchema"]["properties"])
 
         self.call("update_mini_project", project_id=self.public.id, mini_project_id=first["id"], deadline=None)
         self.assertIsNone(self.minis()[0]["deadline"])

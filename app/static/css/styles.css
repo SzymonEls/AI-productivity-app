@@ -4936,10 +4936,8 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
     border: 1.5px solid var(--project-section-accent, var(--primary));
     border-radius: 999px;
     background: transparent;
-    cursor: pointer;
 }
 .mini-project-dot.is-done { background: var(--project-section-accent, var(--primary)); }
-.mini-project-dot:hover { transform: scale(1.2); }
 .mini-project-count { color: var(--muted-foreground); }
 .mini-project-count strong { color: var(--foreground); font-weight: 600; }
 .mini-project-steppers { display: inline-flex; }
