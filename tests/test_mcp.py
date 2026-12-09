@@ -494,10 +494,16 @@ class MiniProjectPlanningTests(McpTestCase):
         self.assertEqual(block["session"]["step"], "Prototype")
         self.assertEqual(block["session"]["mini_project_id"], self.prototype["id"])
 
+        # Booked for it, it is planned: done / planned / needed reads 0 / 1 / 1.
+        prototype = self.minis()[1]
+        self.assertEqual((prototype["sessions_done"], prototype["sessions_planned"]), (0, 1))
+        self.assertEqual(self.minis()[0]["sessions_planned"], 0)
+
         # Done, it counts for Prototype - not for Research, which still needs one.
         self.call("set_session_state", date=today.isoformat(), slot="B", state="done")
         research, prototype = self.minis()
         self.assertEqual((research["sessions_done"], prototype["sessions_done"]), (0, 1))
+        self.assertEqual(prototype["sessions_planned"], 1)
         self.assertEqual(prototype["sessions"][0]["state"], "done")
 
         # Reopened, it is still planned for Prototype.

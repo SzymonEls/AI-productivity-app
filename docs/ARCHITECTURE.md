@@ -855,7 +855,8 @@ The schema in the code matches the latest migration (`20261209_0044`).
     the first one that still needs one (`credit_session`, called wherever `is_done` changes), and
     remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving it to another
     day takes it back. Sessions done = the done bookings credited to it; there is no manual
-    correction.
+    correction. The strip reads "done / planned / needed": planned is done plus the sessions
+    booked for it from today on (`sessions_planned`), amber while it is short of needed.
     Switching the mode off keeps the plan and the bookings, makes the nearest mini-project deadline
     from today on the project's deadline (unless the project's own comes first), and drops the rows.
     Over MCP: `is_new_plan_mode` and `mini_projects` in get_project (titles are plan text, so

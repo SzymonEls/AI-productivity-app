@@ -641,18 +641,22 @@
             if (mini.sessions_needed > 0 && mini.sessions_done >= mini.sessions_needed) sessions.classList.add("is-complete");
             const dots = document.createElement("span");
             dots.className = "mini-project-dots";
-            const total = Math.min(Math.max(mini.sessions_needed, mini.sessions_done), 12);
-            // Read-only: the done ones are the sessions marked done in the schedule.
+            const planned = mini.sessions_planned ?? mini.sessions_done;
+            const total = Math.min(Math.max(mini.sessions_needed, planned), 12);
+            // Read-only: filled for the sessions marked done, half for the ones
+            // booked for it and still to come, empty for those not planned yet.
             dots.setAttribute("aria-hidden", "true");
-            sessions.title = "Counted from the sessions marked done";
+            sessions.title = `${mini.sessions_done} done / ${planned} planned / ${mini.sessions_needed} needed`;
+            if (planned < mini.sessions_needed) sessions.classList.add("is-underplanned");
             for (let i = 0; i < total; i += 1) {
                 const dot = document.createElement("span");
-                dot.className = `mini-project-dot${i < mini.sessions_done ? " is-done" : ""}`;
+                const state = i < mini.sessions_done ? " is-done" : (i < planned ? " is-planned" : "");
+                dot.className = `mini-project-dot${state}`;
                 dots.appendChild(dot);
             }
             const count = document.createElement("span");
             count.className = "mini-project-count";
-            count.innerHTML = `<strong>${mini.sessions_done}</strong> / ${mini.sessions_needed} sessions`;
+            count.innerHTML = `<strong>${mini.sessions_done}</strong> / <span class="mini-project-count-planned">${planned}</span> / ${mini.sessions_needed} sessions`;
             const steppers = document.createElement("span");
             steppers.className = "mini-project-steppers";
             [["−", -1, "One session fewer needed"], ["+", 1, "One session more needed"]].forEach(([label, step, aria]) => {
