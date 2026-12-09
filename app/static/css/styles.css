@@ -383,6 +383,12 @@
     font-weight: 600;
 }
 
+.planned-session-weekday {
+    margin-left: 0.25rem;
+    color: var(--muted-foreground);
+    font-weight: 400;
+}
+
 .planned-session-slot,
 .planned-sessions-empty {
     color: var(--muted-foreground);

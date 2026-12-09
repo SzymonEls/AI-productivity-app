@@ -186,8 +186,12 @@ class PrivacyTests(McpTestCase):
         self.assertEqual(
             project["planned_sessions"],
             [
-                {"date": today.isoformat(), "slot": "A"},
-                {"date": (today + timedelta(days=2)).isoformat(), "slot": "B"},
+                {"date": today.isoformat(), "weekday": today.strftime("%A"), "slot": "A"},
+                {
+                    "date": (today + timedelta(days=2)).isoformat(),
+                    "weekday": (today + timedelta(days=2)).strftime("%A"),
+                    "slot": "B",
+                },
             ],
         )
         public = self.call("get_project", project_id=self.public.id)["project"]

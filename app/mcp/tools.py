@@ -391,7 +391,7 @@ def get_project(user, arguments):
         "archived_plan": _hidden(project, project.archived_long_goal),
         # What the project page's Planned sessions card lists.
         "planned_sessions": [
-            {"date": entry.slot_date.isoformat(), "slot": entry.slot}
+            {"date": entry.slot_date.isoformat(), "weekday": entry.slot_date.strftime("%A"), "slot": entry.slot}
             for entry in upcoming_bookings(user.id, project.id)
         ],
     }
