@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..extensions import db
 from ..models import Project, ProjectTimeEntry, User
+from ..projects.mini_projects import booking_step
 from ..projects.slots import SLOTS, slots_for_date, today_local
 from ..time_tracking.service import (
     active_entry_for_user,
@@ -118,7 +119,7 @@ def _today_payload(user):
                     "id": project.id,
                     "title": project.title,
                     "short_goal": project.short_goal or "",
-                    "focus": first_plan_section_title(project.long_goal),
+                    "focus": booking_step(booking) or first_plan_section_title(project.long_goal),
                 },
             }
         )

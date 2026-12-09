@@ -439,6 +439,13 @@ class ProjectDaySlot(db.Model):
     # was ticked done - so reopening it takes the right one back. None when it
     # is not done or counted towards none.
     mini_project_id = db.Column(db.Integer, db.ForeignKey("project_mini_projects.id"), nullable=True)
+    # In new plan mode, the mini-project this session was planned for, when it
+    # was booked for one rather than for the whole project. It shows the
+    # mini-project's title on the block and is what a done session counts
+    # towards. Unlike ``mini_project_id`` it stays when the session is reopened.
+    planned_mini_project_id = db.Column(
+        db.Integer, db.ForeignKey("project_mini_projects.id"), nullable=True
+    )
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,
@@ -449,6 +456,7 @@ class ProjectDaySlot(db.Model):
 
     owner = db.relationship("User", back_populates="day_slots")
     project = db.relationship("Project", back_populates="day_slots")
+    planned_mini_project = db.relationship("ProjectMiniProject", foreign_keys=[planned_mini_project_id])
 
     __table_args__ = (
         db.UniqueConstraint("user_id", "slot_date", "slot", name="uq_project_day_slot"),

@@ -4955,3 +4955,54 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 }
 .mini-project-steppers button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
 .mini-project-steppers button:disabled { opacity: 0.35; }
+
+.mini-project-planned.is-today { border-color: color-mix(in srgb, var(--project-section-accent, var(--primary)) 60%, var(--border)); font-weight: 600; }
+
+/* The mini-project's sessions window: a small month, Monday first. */
+.mini-cal-dialog { max-width: 340px; }
+.mini-cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem; }
+.mini-cal-month { font-weight: 600; font-size: 0.9rem; }
+.mini-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+    font-variant-numeric: tabular-nums;
+}
+.mini-cal-weekday { text-align: center; font-size: 0.7rem; color: var(--muted-foreground); padding-bottom: 2px; }
+.mini-cal-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    line-height: 1;
+    border: 1px solid transparent;
+}
+.mini-cal-day.is-past { color: var(--muted-foreground); }
+.mini-cal-day.is-today { border-color: var(--primary); font-weight: 700; }
+.mini-cal-day.is-deadline { box-shadow: inset 0 0 0 2px #ef4444; }
+.mini-cal-slot { font-size: 0.6rem; font-weight: 700; margin-top: 2px; }
+.mini-cal-day.is-planned { background: color-mix(in srgb, #f59e0b 28%, var(--surface)); color: var(--foreground); }
+.mini-cal-day.is-done { background: color-mix(in srgb, #16a34a 30%, var(--surface)); color: var(--foreground); }
+.mini-cal-day.is-failed { background: color-mix(in srgb, #ef4444 25%, var(--surface)); }
+.mini-cal-day.is-missed { background: color-mix(in srgb, var(--muted-foreground) 18%, var(--surface)); }
+.mini-cal-legend { display: flex; gap: 0.8rem; justify-content: center; margin: 0.6rem 0 0.5rem; font-size: 0.72rem; color: var(--muted-foreground); }
+.mini-cal-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.mini-cal-key { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px; }
+.mini-cal-key.is-planned { background: color-mix(in srgb, #f59e0b 45%, var(--surface)); }
+.mini-cal-key.is-done { background: color-mix(in srgb, #16a34a 50%, var(--surface)); }
+.mini-cal-key.is-deadline { box-shadow: inset 0 0 0 2px #ef4444; }
+.mini-cal-list { border-top: 1px solid var(--border); padding-top: 0.4rem; font-size: 0.82rem; max-height: 11rem; overflow-y: auto; }
+.mini-cal-row { display: grid; grid-template-columns: 1fr auto auto; gap: 0.6rem; padding: 0.25rem 0; }
+.mini-cal-row + .mini-cal-row { border-top: 1px solid var(--border); }
+.mini-cal-row.is-today .mini-cal-row-date { font-weight: 600; }
+.mini-cal-row-slot, .mini-cal-row-state, .mini-cal-empty { color: var(--muted-foreground); }
+.mini-cal-row.is-done .mini-cal-row-state { color: #16a34a; }
+.mini-cal-row.is-planned .mini-cal-row-state { color: #d97706; }
+
+/* The block picker: a mini-project's row, under its project. */
+.picker-row-mini .picker-row-title { font-weight: 500; }
+.picker-row-mini-title { color: var(--muted-foreground); font-weight: 600; }

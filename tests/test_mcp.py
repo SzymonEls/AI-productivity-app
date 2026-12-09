@@ -465,3 +465,81 @@ class MiniProjectDeadlineYearTests(McpTestCase):
         mini = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"][0]
         answer = self.call("update_mini_project", project_id=self.public.id, mini_project_id=mini["id"], deadline="0002-12-20")
         self.assertFalse(answer["ok"])
+
+
+class MiniProjectPlanningTests(McpTestCase):
+    PLAN = "# Research\n- [ ] read\n\n# Prototype\n- [ ] build\n\n# Ideas\n- dark mode"
+
+    def setUp(self):
+        super().setUp()
+        self.public.long_goal = self.PLAN
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.research, self.prototype = self.minis()
+
+    def minis(self):
+        return self.call("get_project", project_id=self.public.id)["project"]["mini_projects"]
+
+    def test_a_session_booked_for_a_mini_project_is_named_after_it_and_counts_for_it(self):
+        today = today_local()
+        booked = self.call(
+            "book_session", project_id=self.public.id, date=today.isoformat(), slot="B",
+            mini_project_id=self.prototype["id"],
+        )
+        self.assertTrue(booked["ok"], booked)
+        block = self.call("get_schedule", start_date=today.isoformat(), end_date=today.isoformat())["days"][0]["blocks"][1]
+        self.assertEqual(block["session"]["step"], "Prototype")
+        self.assertEqual(block["session"]["mini_project_id"], self.prototype["id"])
+
+        # Done, it counts for Prototype - not for Research, which still needs one.
+        self.call("set_session_state", date=today.isoformat(), slot="B", state="done")
+        research, prototype = self.minis()
+        self.assertEqual((research["sessions_done"], prototype["sessions_done"]), (0, 1))
+        self.assertEqual(prototype["sessions"][0]["state"], "done")
+
+        # Reopened, it is still planned for Prototype.
+        self.call("set_session_state", date=today.isoformat(), slot="B", state="open")
+        prototype = self.minis()[1]
+        self.assertEqual(prototype["sessions_done"], 0)
+        self.assertEqual(prototype["sessions"][0]["state"], "planned")
+
+    def test_the_one_a_day_rule_is_the_projects(self):
+        today = today_local().isoformat()
+        first = self.call("book_session", project_id=self.public.id, date=today, slot="B", mini_project_id=self.research["id"])
+        self.assertTrue(first["ok"], first)
+        second = self.call("book_session", project_id=self.public.id, date=today, slot="C", mini_project_id=self.prototype["id"])
+        self.assertFalse(second["ok"])
+
+    def test_a_mini_project_of_another_project_is_refused(self):
+        answer = self.call(
+            "book_session", project_id=self.private.id, date=(today_local() + timedelta(days=5)).isoformat(),
+            slot="C", mini_project_id=self.research["id"],
+        )
+        self.assertFalse(answer["ok"])
+
+    def test_the_picker_offers_every_mini_project_after_its_project(self):
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        day = (today_local() + timedelta(days=4)).isoformat()
+        rows = self.client.get(f"/projects/schedule/candidates?date={day}&slot=A").get_json()["projects"]
+        mine = [(row["title"], row.get("mini_title")) for row in rows if row["id"] == self.public.id]
+        self.assertEqual(mine, [("Public project", None), ("Public project", "Research"), ("Public project", "Prototype")])
+
+    def test_turning_the_mode_off_keeps_the_sessions_for_the_project(self):
+        day = (today_local() + timedelta(days=3)).isoformat()
+        self.call("book_session", project_id=self.public.id, date=day, slot="A", mini_project_id=self.research["id"])
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=False)
+        booking = ProjectDaySlot.query.filter_by(project_id=self.public.id).one()
+        self.assertIsNone(booking.planned_mini_project_id)
+
+    def test_a_private_mini_project_step_stays_hidden(self):
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        db.session.commit()
+        self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        mini = self.call("get_project", project_id=self.private.id)["project"]["mini_projects"][0]
+        day = today_local() + timedelta(days=6)
+        booked = self.call("book_session", project_id=self.private.id, date=day.isoformat(), slot="C", mini_project_id=mini["id"])
+        self.assertTrue(booked["ok"], booked)
+        self.call("get_schedule", start_date=day.isoformat(), end_date=day.isoformat())
+        self.assertNoSecretLeaked()

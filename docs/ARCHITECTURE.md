@@ -94,7 +94,8 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   `is_failed` is the other way it can end (see point 25); the two are never set together.
   `postponed_count` is how often the session has been pushed onto a later day - a record only;
   it no longer colours anything (see point 18). `mini_project_id` names the mini-project a done
-  session counted towards in new plan mode (point 30), None otherwise.
+  session counted towards in new plan mode (point 30), None otherwise; `planned_mini_project_id` the
+  one it was booked for, None for a session of the whole project.
   Unique on `(user_id, slot_date, slot)`, so a slot never holds two projects. Unlike
   `ProjectTimeEntry` it **does** cascade from `Project`: a slot left by a deleted project is an
   empty booking, not history. The rule "at most one slot a day per project" (as many days as you like) is enforced in
@@ -142,7 +143,7 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   `sessions_needed`, and `sessions_done_adjust`, the user's correction on top of the done sessions
   credited to it. Cascades from `Project`.
 
-The schema in the code matches the latest migration (`20261209_0042`).
+The schema in the code matches the latest migration (`20261209_0043`).
 
 ## Responsibility boundaries
 
@@ -844,14 +845,21 @@ The schema in the code matches the latest migration (`20261209_0042`).
     restore, on opening the project page and in get_project/update_project over MCP.
     The block editor draws the strip under each heading (deadline, days open, sessions done /
     needed) and matches it to its heading the same way; the Markdown editor mode shows none.
-    Booking is unchanged: sessions are the whole project's. A session ticked done counts towards
-    the first mini-project that still needs one (`credit_session`, called wherever `is_done`
-    changes) and remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving
-    it to another day takes it back. Sessions done = credited done bookings + `sessions_done_adjust`.
+    A session can be booked for the whole project or for one mini-project
+    (`ProjectDaySlot.planned_mini_project_id`): the block picker lists every mini-project on its
+    own row after its project, and the strip's planned-sessions chip opens a mini-calendar
+    ([app/static/js/mini-project-calendar.js](../app/static/js/mini-project-calendar.js)) whose
+    "Plan a session" opens the planner for that mini-project. Either way it is a session of the
+    project, under the same one-block-a-day rule; a mini-project's session shows its title as the
+    block's step. A session ticked done counts towards the mini-project it was planned for, or else
+    the first one that still needs one (`credit_session`, called wherever `is_done` changes), and
+    remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving it to another
+    day takes it back. Sessions done = credited done bookings + `sessions_done_adjust`.
     Switching the mode off keeps the plan and the bookings, makes the nearest mini-project deadline
     from today on the project's deadline (unless the project's own comes first), and drops the rows.
     Over MCP: `is_new_plan_mode` and `mini_projects` in get_project (titles are plan text, so
-    `[private]` for a private project), the switch in update_project, and update_mini_project.
+    `[private]` for a private project) with their sessions, the switch in update_project,
+    update_mini_project, and book_session's `mini_project_id`.
 
 Things not determined (literally "I don't know"):
 - [app/templates/icons.html](../app/templates/icons.html) is not rendered by anything — purpose unknown.

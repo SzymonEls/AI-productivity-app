@@ -20,6 +20,8 @@ from ..time_tracking.service import (
 from ..integrations.feeds import events_by_date, has_grouped_feeds, has_stale_feeds
 from .mini_projects import (
     MAX_SESSIONS as MINI_PROJECT_MAX_SESSIONS,
+    booking_step,
+    mini_project_of,
     enter_new_plan_mode,
     leave_new_plan_mode,
     parse_deadline as parse_mini_project_deadline,
@@ -195,9 +197,8 @@ def serialize_slot_card(slot, booking, totals, day):
         "project": project,
         "task": None,
         "is_done": is_done,
-        "plan_heading": group_heading(project)
-        if project.is_group
-        else first_plan_section_title(project.long_goal),
+        "plan_heading": booking_step(booking)
+        or (group_heading(project) if project.is_group else first_plan_section_title(project.long_goal)),
         "group_progress": group_progress_label(booking),
         "shows_time": shows_time,
         # The compact format, not "00:45:00": format_duration() stays for the
@@ -497,9 +498,12 @@ def _serialize_schedule_day(day, booked, today, notes=(), events=(), tasks=(), d
             "task": in_blocks.get(slot),
             "plan_heading": (
                 (
-                    group_heading(booked[slot].project)
-                    if booked[slot].project.is_group
-                    else first_plan_section_title(booked[slot].project.long_goal)
+                    booking_step(booked[slot])
+                    or (
+                        group_heading(booked[slot].project)
+                        if booked[slot].project.is_group
+                        else first_plan_section_title(booked[slot].project.long_goal)
+                    )
                 )
                 if booked[slot]
                 else ""
@@ -795,25 +799,34 @@ def project_schedule_window(project_id):
         {
             "ok": True,
             "project": {"id": project.id, "title": project.title},
-            **_schedule_window_payload(project.id),
+            **_schedule_window_payload(project.id, _coerce_int(request.args.get("mini_project_id"))),
         }
     )
 
 
-def _schedule_window_payload(project_id):
+def _schedule_window_payload(project_id, mini_project_id=None):
     """The planner grid plus the one line saying where the project already is.
 
     The deadline and the title ride along for the question the dialog asks
-    before booking a day past it.
+    before booking a day past it. Planning for a mini-project, they are the
+    mini-project's: its title after the project's, and its own deadline.
     """
 
     project = Project.query.filter_by(id=project_id, user_id=current_user.id).first()
-    return {
+    payload = {
         "days": schedule_window(current_user.id, project_id),
         "note": booking_note(current_user.id, project_id),
         "project_title": project.title if project else "",
         "deadline_label": project_deadline_label(project),
     }
+    mini = mini_project_of(project, mini_project_id) if project else None
+    if mini is not None:
+        payload["project_title"] = f"{project.title} · {mini.title}"
+        payload["mini_project_id"] = mini.id
+        payload["deadline_label"] = mini.deadline.strftime("%d.%m") if mini.deadline else ""
+        for day in payload["days"]:
+            day["after_deadline"] = bool(mini.deadline) and day["date"] > mini.deadline.isoformat()
+    return payload
 
 
 # What a tag looks like is defined once, in markdown_utils, next to the code that
@@ -1084,7 +1097,8 @@ def assign_project_slot():
     if project_id is None or day is None:
         return jsonify({"ok": False, "message": "Pick a project and a day."}), 400
 
-    ok, message = assign_slot(current_user.id, project_id, day, slot)
+    mini_project_id = _coerce_int(payload.get("mini_project_id"))
+    ok, message = assign_slot(current_user.id, project_id, day, slot, mini_project_id)
     if not ok:
         return jsonify({"ok": False, "message": message}), 409
     warning = deadline_warning(
@@ -1102,7 +1116,7 @@ def assign_project_slot():
             "ok": True,
             "message": message,
             "warning": warning,
-            **_schedule_window_payload(project_id),
+            **_schedule_window_payload(project_id, mini_project_id),
         }
     )
 
@@ -1159,7 +1173,7 @@ def clear_project_slot():
 
     response = {"ok": True, "message": message}
     if project_id is not None:
-        response.update(_schedule_window_payload(project_id))
+        response.update(_schedule_window_payload(project_id, _coerce_int(payload.get("mini_project_id"))))
     return jsonify(response)
 
 

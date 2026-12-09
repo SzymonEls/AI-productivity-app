@@ -43,6 +43,7 @@ from ..projects import routes as project_routes
 from ..projects.day_notes import notes_from
 from ..projects.groups import group_heading
 from ..projects.mini_projects import (
+    booking_step,
     enter_new_plan_mode,
     leave_new_plan_mode,
     serialize_mini_projects,
@@ -232,12 +233,16 @@ def _project_summary(project, booked_labels, last_labels):
 
 
 def _booking(booking):
-    return {
+    mini = booking_step(booking)
+    data = {
         "project": _brief(booking.project),
-        "step": _step(booking.project),
+        "step": _hidden(booking.project, mini) if mini else _step(booking.project),
         "is_done": bool(booking.is_done),
         "is_failed": bool(booking.is_failed),
     }
+    if booking.planned_mini_project_id is not None and mini:
+        data["mini_project_id"] = booking.planned_mini_project_id
+    return data
 
 
 def _event(entry):
@@ -403,10 +408,7 @@ def get_project(user, arguments):
         "plan": _hidden(project, project.long_goal),
         "archived_plan": _hidden(project, project.archived_long_goal),
         # What the project page's Planned sessions card lists.
-        "planned_sessions": [
-            {"date": entry.slot_date.isoformat(), "weekday": entry.slot_date.strftime("%A"), "slot": entry.slot}
-            for entry in upcoming_bookings(user.id, project.id)
-        ],
+        "planned_sessions": [_planned_session(entry) for entry in upcoming_bookings(user.id, project.id)],
     }
     if project.is_new_plan_mode:
         data["mini_projects"] = _mini_projects(project)
@@ -415,6 +417,14 @@ def get_project(user, arguments):
     if is_private(project):
         data["private_notice"] = PRIVATE_REFUSAL
     return {"project": data}
+
+
+def _planned_session(entry):
+    data = {"date": entry.slot_date.isoformat(), "weekday": entry.slot_date.strftime("%A"), "slot": entry.slot}
+    # Planned for one mini-project (new plan mode) rather than the whole project.
+    if booking_step(entry):
+        data["mini_project_id"] = entry.planned_mini_project_id
+    return data
 
 
 def _mini_projects(project):
@@ -429,6 +439,11 @@ def _mini_projects(project):
             "days_open": entry["age_days"],
             "sessions_needed": entry["sessions_needed"],
             "sessions_done": entry["sessions_done"],
+            # Planned for it, or counted towards it once done.
+            "sessions": [
+                {"date": session["date"], "weekday": session["weekday"], "slot": session["slot"], "state": session["state"]}
+                for session in entry["sessions"]
+            ],
         }
         for entry in serialize_mini_projects(project)
     ]
@@ -564,16 +579,18 @@ def _next_session_warning(user, project):
     "book_session",
     "Book a project's session into a block on a day (today or later). Refused with the "
     "reason when the block is taken or the project already has a session that day; a warning comes back "
-    "when the day is past the project's deadline.",
-    {"project_id": PROJECT_ID, "date": DATE, "slot": SLOT},
+    "when the day is past the project's deadline. For a project in new plan mode, give "
+    "mini_project_id (from get_project) to book the session for that mini-project; it is still "
+    "one of the project's sessions, under the same one-a-day rule.",
+    {"project_id": PROJECT_ID, "date": DATE, "slot": SLOT, "mini_project_id": {"type": "integer"}},
     required=("project_id", "date", "slot"),
 )
 def book_session(user, arguments):
     project = _user_project(user, arguments.get("project_id"))
-    return _through(
-        project_routes.assign_project_slot,
-        {"project_id": project.id, "date": _day(arguments, "date").isoformat(), "slot": _slot(arguments)},
-    )
+    payload = {"project_id": project.id, "date": _day(arguments, "date").isoformat(), "slot": _slot(arguments)}
+    if arguments.get("mini_project_id") is not None:
+        payload["mini_project_id"] = _int(arguments["mini_project_id"], "mini_project_id")
+    return _through(project_routes.assign_project_slot, payload)
 
 
 @tool(

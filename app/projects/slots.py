@@ -18,7 +18,7 @@ from ..extensions import db
 from ..models import Project, ProjectDaySlot, Task
 from ..time_tracking.service import app_timezone, ensure_utc, tracked_seconds_by_day, utc_now
 from .groups import active_group_member_ids, group_heading, sync_members_with_done
-from .mini_projects import credit_session
+from .mini_projects import booking_step, credit_session, mini_project_of, serialize_mini_projects
 
 
 SLOTS = ("A", "B", "C")
@@ -989,7 +989,7 @@ def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS):
                         "slot": slot,
                         "project_id": day_slots[slot].project_id if day_slots[slot] else None,
                         # A task in the block is named like a project there.
-                        "project_title": day_slots[slot].project.title
+                        "project_title": _block_title(day_slots[slot])
                         if day_slots[slot]
                         else (day_tasks[slot].title if slot in day_tasks else ""),
                         "is_this_project": bool(day_slots[slot]) and day_slots[slot].project_id == project_id,
@@ -1005,6 +1005,12 @@ def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS):
             }
         )
     return window
+
+
+def _block_title(booking):
+    """A booked block's name in the planner: "Project · Mini-project" for a mini-project's."""
+    step = booking_step(booking)
+    return f"{booking.project.title} · {step}" if step else booking.project.title
 
 
 def _booking_labels(bookings):
@@ -1150,6 +1156,10 @@ def slot_candidates(user_id, day, slot):
                 "deadline_label": project_deadline_label(project),
             }
         )
+        # New plan mode: every mini-project is offered on its own row too,
+        # after its project. Booking one is a session of the project, so the
+        # rule - and the reason it is blocked - is the project's.
+        candidates.extend(_mini_project_candidates(project, bookings.get(project.id, []), reason, day, today))
 
     # Available ones first, and among them: the projects with no session after
     # today, then the ones with a deadline (the nearest first), then the rest.
@@ -1160,6 +1170,45 @@ def slot_candidates(user_id, day, slot):
         # so the picker can draw a line where one ends.
         entry["group"] = entry.pop("_order")[0] if entry["can_take"] else 3
     return candidates
+
+
+def _mini_project_candidates(project, bookings, reason, day, today):
+    if project.is_group or not project.is_new_plan_mode:
+        return []
+    rows = []
+    for entry in serialize_mini_projects(project, today):
+        planned = any(
+            booking.slot_date > today and booking.planned_mini_project_id == entry["id"] for booking in bookings
+        )
+        deadline = date.fromisoformat(entry["deadline"]) if entry["deadline"] else None
+        if not planned:
+            order = (0, date.max)
+        elif deadline is not None:
+            order = (1, deadline)
+        else:
+            order = (2, date.max)
+        rows.append(
+            {
+                "_order": order,
+                "id": project.id,
+                "mini_project_id": entry["id"],
+                "title": project.title,
+                "mini_title": entry["title"],
+                "plan_heading": entry["title"],
+                "sessions_label": f"{entry['sessions_done']} / {entry['sessions_needed']} sessions",
+                "is_group": False,
+                "last_session": "",
+                "is_starred": bool(project.is_starred),
+                "is_private": bool(project.is_private),
+                "can_take": not reason,
+                "reason": reason,
+                "deadline_warning": (
+                    f"Past its deadline ({entry['deadline_label']})" if deadline is not None and day > deadline else ""
+                ),
+                "deadline_label": entry["deadline_label"],
+            }
+        )
+    return rows
 
 
 def _candidate_order(project, unplanned):
@@ -1189,12 +1238,13 @@ def postponement_after(count, from_day, to_day):
     return count
 
 
-def assign_slot(user_id, project_id, day, slot):
+def assign_slot(user_id, project_id, day, slot, mini_project_id=None):
     """
-    Book a project into a slot.
+    Book a project into a slot - for one of its mini-projects, when one is named.
 
-    Returns ``(ok, message)``. The caller commits; validation failures leave the
-    session untouched.
+    A mini-project's session is still the project's: the one-block-a-day rule
+    weighs it like any other. Returns ``(ok, message)``. The caller commits;
+    validation failures leave the session untouched.
     """
     if slot not in SLOTS:
         return False, "Unknown slot."
@@ -1206,10 +1256,18 @@ def assign_slot(user_id, project_id, day, slot):
         return False, "Project not found."
     if project.is_archived:
         return False, "Archived projects cannot be scheduled."
+    mini_project = None
+    if mini_project_id is not None:
+        mini_project = mini_project_of(project, mini_project_id)
+        if mini_project is None:
+            return False, "That mini-project is not part of this project's plan any more."
 
     taken = ProjectDaySlot.query.filter_by(user_id=user_id, slot_date=day, slot=slot).first()
     if taken is not None:
         if taken.project_id == project_id:
+            if mini_project is not None and taken.planned_mini_project_id != mini_project.id:
+                taken.planned_mini_project_id = mini_project.id
+                return True, "This session is now for that mini-project."
             return True, "Already scheduled here."
         return False, f"Slot {slot} is taken by {taken.project.title}."
     task = slot_task(user_id, day, slot)
@@ -1221,8 +1279,17 @@ def assign_slot(user_id, project_id, day, slot):
         return False, _blocked_reason(blocker, day, today_local())
 
     db.session.add(
-        ProjectDaySlot(user_id=user_id, project_id=project_id, slot_date=day, slot=slot)
+        ProjectDaySlot(
+            user_id=user_id,
+            project_id=project_id,
+            slot_date=day,
+            slot=slot,
+            planned_mini_project_id=mini_project.id if mini_project else None,
+        )
     )
+    if mini_project is not None:
+        # No title in the message: MCP passes it on, and a private plan stays private.
+        return True, f"Mini-project session scheduled in slot {slot}."
     return True, f"Scheduled in slot {slot}."
 
 
@@ -1363,6 +1430,7 @@ def move_booking(user_id, from_day, from_slot, to_day, to_slot):
             target.project.title,
             list(target.done_member_ids or []),
             target.mini_project_id,
+            target.planned_mini_project_id,
         )
         if target is not None
         else None
@@ -1385,7 +1453,7 @@ def move_booking(user_id, from_day, from_slot, to_day, to_slot):
     db.session.flush()
 
     if displaced is not None:
-        project_id, was_done, was_failed, was_postponed, displaced_title, was_members, was_mini = displaced
+        project_id, was_done, was_failed, was_postponed, displaced_title, was_members, was_mini, was_planned = displaced
         db.session.add(
             ProjectDaySlot(
                 user_id=user_id,
@@ -1396,6 +1464,7 @@ def move_booking(user_id, from_day, from_slot, to_day, to_slot):
                 is_failed=was_failed if to_day == from_day else False,
                 done_member_ids=was_members if to_day == from_day else [],
                 mini_project_id=was_mini if to_day == from_day else None,
+                planned_mini_project_id=was_planned,
                 postponed_count=was_postponed,
             )
         )

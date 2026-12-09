@@ -13,7 +13,8 @@
     "use strict";
 
     const SLOT_ENDPOINTS = {
-        window: (projectId) => `/projects/${projectId}/schedule-window`,
+        window: (projectId, miniProjectId) =>
+            `/projects/${projectId}/schedule-window${miniProjectId ? `?mini_project_id=${encodeURIComponent(miniProjectId)}` : ""}`,
         candidates: (date, slot) =>
             `/projects/schedule/candidates?date=${encodeURIComponent(date)}&slot=${encodeURIComponent(slot)}`,
         assign: "/projects/schedule/assign",
@@ -22,6 +23,7 @@
 
     let dialog = null;
     let currentProjectId = null;
+    let currentMiniProjectId = "";
     // What to do once a session has been booked from the planner: set when
     // the planner was opened to plan the next session before ending today's,
     // so booking one goes straight on to marking today's done or failed.
@@ -335,7 +337,7 @@
 
     function takeSlot(date, slot) {
         setStatus("Saving…", "");
-        postJson(SLOT_ENDPOINTS.assign, { project_id: currentProjectId, date, slot })
+        postJson(SLOT_ENDPOINTS.assign, { project_id: currentProjectId, mini_project_id: currentMiniProjectId || "", date, slot })
             .then((payload) => {
                 renderGrid(payload);
                 setStatus(payload.message, "success");
@@ -365,7 +367,7 @@
      */
     function releaseSlot(date, slot) {
         setStatus("Removing…", "");
-        postJson(SLOT_ENDPOINTS.clear, { date, slot, project_id: currentProjectId })
+        postJson(SLOT_ENDPOINTS.clear, { date, slot, project_id: currentProjectId, mini_project_id: currentMiniProjectId || "" })
             .then((payload) => {
                 if (payload.days) {
                     renderGrid(payload);
@@ -408,7 +410,7 @@
                     ) {
                         return;
                     }
-                    takeSlotFor(project.id, date, slot);
+                    takeSlotFor(project.id, date, slot, project.mini_project_id);
                 });
             }
 
@@ -425,15 +427,29 @@
                 star.textContent = "★";
                 title.appendChild(star);
             }
+            // A mini-project of a project in new plan mode: its own row, named
+            // after its project, a step in from it.
+            if (project.mini_project_id) {
+                row.classList.add("picker-row-mini");
+                const mini = document.createElement("span");
+                mini.className = "picker-row-mini-title";
+                mini.textContent = ` › ${project.mini_title}`;
+                if (project.is_private) {
+                    mini.classList.add("private-plan-heading");
+                }
+                title.appendChild(mini);
+            }
             text.appendChild(title);
 
             const note = document.createElement("span");
             note.className = "picker-row-note";
-            note.textContent = project.can_take
-                ? (project.is_private && document.documentElement.getAttribute("data-safe-mode") === "on"
-                    ? project.last_session
-                    : project.plan_heading || project.last_session)
-                : project.reason;
+            note.textContent = !project.can_take
+                ? project.reason
+                : project.mini_project_id
+                    ? project.sessions_label
+                    : (project.is_private && document.documentElement.getAttribute("data-safe-mode") === "on"
+                        ? project.last_session
+                        : project.plan_heading || project.last_session);
             text.appendChild(note);
 
             if (project.can_take && project.deadline_warning) {
@@ -450,9 +466,9 @@
         grid.appendChild(list);
     }
 
-    function takeSlotFor(projectId, date, slot) {
+    function takeSlotFor(projectId, date, slot, miniProjectId) {
         setStatus("Saving…", "");
-        postJson(SLOT_ENDPOINTS.assign, { project_id: projectId, date, slot })
+        postJson(SLOT_ENDPOINTS.assign, { project_id: projectId, mini_project_id: miniProjectId || "", date, slot })
             .then(() => window.location.reload())
             .catch((error) => setStatus(error.message, "danger"));
     }
@@ -474,8 +490,10 @@
             .catch((error) => setStatus(error.message, "danger"));
     }
 
-    function openPlanner(projectId, projectTitle) {
+    function openPlanner(projectId, projectTitle, miniProjectId) {
         currentProjectId = projectId;
+        // Planning for one mini-project of a project in new plan mode, or "".
+        currentMiniProjectId = miniProjectId || "";
         const element = ensureDialog();
         element.hidden = false;
         delete element.dataset.dirty;
@@ -486,7 +504,7 @@
         element.querySelector("[data-planner-note]").hidden = true;
         setStatus("Loading…", "");
 
-        fetch(SLOT_ENDPOINTS.window(projectId), {
+        fetch(SLOT_ENDPOINTS.window(projectId, currentMiniProjectId), {
             headers: { "X-Requested-With": "XMLHttpRequest" },
         })
             .then(async (response) => {
@@ -497,6 +515,10 @@
                 return payload;
             })
             .then((payload) => {
+                // The server names the mini-project after its project.
+                if (payload.mini_project_id) {
+                    element.querySelector("#plannerTitle").textContent = `Plan a session · ${payload.project_title}`;
+                }
                 renderGrid(payload);
                 setStatus("", "");
             })
@@ -519,7 +541,7 @@
         const trigger = event.target.closest("[data-plan-session]");
         if (trigger) {
             event.preventDefault();
-            openPlanner(trigger.dataset.projectId, trigger.dataset.projectTitle);
+            openPlanner(trigger.dataset.projectId, trigger.dataset.projectTitle, trigger.dataset.miniProjectId);
             return;
         }
 
