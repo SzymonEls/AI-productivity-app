@@ -57,6 +57,7 @@ from ..projects.slots import (
     slots_from,
     today_local,
     unscheduled_projects,
+    upcoming_bookings,
 )
 from ..tasks import routes as task_routes
 from ..tasks.routes import REPEAT_RULES, overdue_tasks, serialize_task, tasks_from
@@ -388,6 +389,11 @@ def get_project(user, arguments):
         "thoughts": _hidden(project, project.short_goal),
         "plan": _hidden(project, project.long_goal),
         "archived_plan": _hidden(project, project.archived_long_goal),
+        # What the project page's Planned sessions card lists.
+        "planned_sessions": [
+            {"date": entry.slot_date.isoformat(), "slot": entry.slot}
+            for entry in upcoming_bookings(user.id, project.id)
+        ],
     }
     if project.is_group:
         data["members"] = [_brief(member) for member in project.active_members]

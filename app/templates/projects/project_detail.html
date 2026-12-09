@@ -399,6 +399,25 @@
             </section>
         </div>
         <div class="project-meta-col">
+                {# When the project comes round next. Dates and blocks are not
+                   private, so this stays out of the veil like the planner does. #}
+                <section class="card shadow-sm planned-sessions-card">
+                    <div class="card-body">
+                        <h2 class="h5 mb-3">Planned sessions</h2>
+                        {% if upcoming_sessions %}
+                            <ul class="planned-sessions-list list-unstyled mb-0">
+                                {% for booking in upcoming_sessions %}
+                                    <li class="planned-session{% if booking.slot_date == today %} is-today{% endif %}">
+                                        <span class="planned-session-date">{{ booking.slot_date.strftime('%d.%m.%Y') }}</span>
+                                        <span class="planned-session-slot">Block {{ booking.slot }}</span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="planned-sessions-empty mb-0">Nothing booked from today on.</p>
+                        {% endif %}
+                    </div>
+                </section>
                 <section
                     class="card shadow-sm inline-edit-card{% if project.is_private %} private-veiled{% endif %}"
                     {% if project.is_private %}data-private-section="thoughts" data-project-id="{{ project.id }}"{% endif %}

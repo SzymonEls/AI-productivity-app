@@ -73,6 +73,7 @@ from .slots import (
     slots_for_date,
     today_local,
     unscheduled_projects,
+    upcoming_bookings,
     allowed_gap_days,
     session_before_today,
     warn_level,
@@ -1793,6 +1794,8 @@ def project_detail(project_id):
         planned_sessions=planned_session_labels(current_user.id, project.id)
         if project.is_archived
         else [],
+        # The widget above Thoughts: every session booked from today on.
+        upcoming_sessions=upcoming_bookings(current_user.id, project.id),
         waiting_for_choices=_waiting_for_choices(project),
         waiting_note_max_length=WAITING_NOTE_MAX_LENGTH,
         today=today_local(),

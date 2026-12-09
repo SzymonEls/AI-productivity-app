@@ -360,6 +360,35 @@
     margin-top: 1rem;
 }
 
+/* The Planned sessions card on a project page: one row per booking, the date
+ * on the left and the block on the right. */
+.planned-sessions-card {
+    border-radius: var(--radius-lg);
+}
+
+.planned-session {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.planned-session + .planned-session {
+    border-top: 1px solid var(--border);
+}
+
+.planned-session.is-today .planned-session-date {
+    font-weight: 600;
+}
+
+.planned-session-slot,
+.planned-sessions-empty {
+    color: var(--muted-foreground);
+    font-size: 0.85rem;
+}
+
 /* The Statistics card on a project page. It has three states in the same box -
  * the line explaining what it will show, the spinner, and the figures - so they
  * are sized alike and nothing jumps as one replaces another. */
