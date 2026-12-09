@@ -642,15 +642,12 @@
             const dots = document.createElement("span");
             dots.className = "mini-project-dots";
             const total = Math.min(Math.max(mini.sessions_needed, mini.sessions_done), 12);
+            // Read-only: the done ones are the sessions marked done in the schedule.
+            dots.setAttribute("aria-hidden", "true");
+            sessions.title = "Counted from the sessions marked done";
             for (let i = 0; i < total; i += 1) {
-                const dot = document.createElement("button");
-                dot.type = "button";
+                const dot = document.createElement("span");
                 dot.className = `mini-project-dot${i < mini.sessions_done ? " is-done" : ""}`;
-                // A click sets the count to this dot; on the last done dot it takes one back.
-                const target = i + 1 === mini.sessions_done ? i : i + 1;
-                dot.setAttribute("aria-label", `Mark ${target} of ${mini.sessions_needed} sessions done`);
-                dot.title = `${target} done`;
-                dot.addEventListener("click", () => this._changeMiniProject(mini, { sessions_done: target }));
                 dots.appendChild(dot);
             }
             const count = document.createElement("span");

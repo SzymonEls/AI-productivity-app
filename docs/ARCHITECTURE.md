@@ -140,10 +140,10 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
 
 - **ProjectMiniProject** — one plan section of a project in new plan mode (point 30): its
   `title` and `position` (which tie it to its `# ` heading), an optional `deadline`,
-  `sessions_needed`, and `sessions_done_adjust`, the user's correction on top of the done sessions
-  credited to it. Cascades from `Project`.
+  and `sessions_needed`. Its sessions done are counted from the done bookings credited to it,
+  never stored or set by hand. Cascades from `Project`.
 
-The schema in the code matches the latest migration (`20261209_0043`).
+The schema in the code matches the latest migration (`20261209_0044`).
 
 ## Responsibility boundaries
 
@@ -854,7 +854,8 @@ The schema in the code matches the latest migration (`20261209_0043`).
     block's step. A session ticked done counts towards the mini-project it was planned for, or else
     the first one that still needs one (`credit_session`, called wherever `is_done` changes), and
     remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving it to another
-    day takes it back. Sessions done = credited done bookings + `sessions_done_adjust`.
+    day takes it back. Sessions done = the done bookings credited to it; there is no manual
+    correction.
     Switching the mode off keeps the plan and the bookings, makes the nearest mini-project deadline
     from today on the project's deadline (unless the project's own comes first), and drops the rows.
     Over MCP: `is_new_plan_mode` and `mini_projects` in get_project (titles are plan text, so

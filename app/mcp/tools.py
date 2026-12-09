@@ -973,15 +973,15 @@ def update_project(user, arguments):
 @tool(
     "update_mini_project",
     "Change one mini-project of a project in new plan mode (ids from get_project): its "
-    "deadline (YYYY-MM-DD, or null to clear), how many sessions it needs, or how many are "
-    "done. Only the fields given change. A session of the project ticked done counts towards "
-    "the first mini-project that still needs one by itself; sessions_done is for corrections.",
+    "deadline (YYYY-MM-DD, or null to clear) or how many sessions it needs. Only the fields "
+    "given change. Sessions done are not set: they count themselves from the sessions marked "
+    "done - one booked for the mini-project counts for it, one booked for the whole project "
+    "for the first mini-project that still needs one.",
     {
         "project_id": PROJECT_ID,
         "mini_project_id": {"type": "integer"},
         "deadline": {"type": ["string", "null"], "description": "YYYY-MM-DD, or null to clear."},
         "sessions_needed": {"type": "integer", "description": "0 to 99."},
-        "sessions_done": {"type": "integer", "description": "0 to 99."},
     },
     required=("project_id", "mini_project_id"),
 )
@@ -995,7 +995,7 @@ def update_mini_project(user, arguments):
     ).first()
     if mini_project is None:
         raise ToolError("Unknown mini-project. Read the project again: its sections may have changed.")
-    values = _sent(arguments, ("deadline", "sessions_needed", "sessions_done"))
+    values = _sent(arguments, ("deadline", "sessions_needed"))
     if "deadline" in values and values["deadline"] is None:
         values["deadline"] = ""
     error = project_routes.apply_mini_project_changes(mini_project, values)

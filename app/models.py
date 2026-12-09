@@ -472,8 +472,8 @@ class ProjectMiniProject(db.Model):
     the deadline, the sessions it needs and when it was first seen. It is tied
     to its section by heading title and position (``sync_mini_projects`` in
     app/projects/mini_projects.py), since a heading has no id of its own.
-    The sessions done are the done bookings credited to it plus
-    ``sessions_done_adjust``, the user's own correction.
+    The sessions done are counted, never stored: the done bookings credited
+    to it (``ProjectDaySlot.mini_project_id``).
     """
 
     __tablename__ = "project_mini_projects"
@@ -485,7 +485,6 @@ class ProjectMiniProject(db.Model):
     title = db.Column(db.String(300), nullable=False, default="")
     deadline = db.Column(db.Date, nullable=True)
     sessions_needed = db.Column(db.Integer, nullable=False, default=1, server_default="1")
-    sessions_done_adjust = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     project = db.relationship("Project", back_populates="mini_projects")
