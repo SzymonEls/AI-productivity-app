@@ -856,7 +856,10 @@ The schema in the code matches the latest migration (`20261209_0044`).
     remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving it to another
     day takes it back. Sessions done = the done bookings credited to it; there is no manual
     correction. The strip reads "done / planned / needed": planned is done plus the sessions
-    booked for it from today on (`sessions_planned`), amber while it is short of needed.
+    booked for it from today on (`sessions_planned`), amber while it is short of needed. A
+    mini-project short of needed is listed in the home page's Not scheduled list under its
+    project, with how many are still to plan (`unscheduled_mini_projects` in slots.py), and over
+    MCP in get_today's `mini_projects_to_plan`.
     Switching the mode off keeps the plan and the bookings, makes the nearest mini-project deadline
     from today on the project's deadline (unless the project's own comes first), and drops the rows.
     Over MCP: `is_new_plan_mode` and `mini_projects` in get_project (titles are plan text, so

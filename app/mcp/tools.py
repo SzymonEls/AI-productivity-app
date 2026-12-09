@@ -63,6 +63,7 @@ from ..projects.slots import (
     slot_candidates,
     slots_from,
     today_local,
+    unscheduled_mini_projects,
     unscheduled_projects,
     upcoming_bookings,
 )
@@ -352,7 +353,8 @@ PROJECT_ID = {"type": "integer", "description": "A project's id, from list_proje
     "get_today",
     "Today at a glance: the three blocks (A, B, C) with the session or task in each, today's "
     "other tasks and the ones left overdue, notes, calendar events, the running timer, how "
-    "many thoughts wait in the inbox, and the projects with no next session planned.",
+    "many thoughts wait in the inbox, and the projects with no next session planned - plus, in "
+    "new plan mode, the mini-projects with fewer sessions planned than they need.",
     read_only=True,
 )
 def get_today(user, arguments):
@@ -365,6 +367,18 @@ def get_today(user, arguments):
         "timer": _timer(active_entry_for_user(user.id)),
         "inbox_count": InboxItem.query.filter_by(user_id=user.id).count(),
         "not_planned": [_brief(project) for project in unscheduled_projects(user.id)],
+        "mini_projects_to_plan": [
+            {
+                "project": _brief(entry["project"]),
+                "mini_project_id": entry["mini_project"]["id"],
+                "title": _hidden(entry["project"], entry["mini_project"]["title"]),
+                "sessions_done": entry["mini_project"]["sessions_done"],
+                "sessions_planned": entry["mini_project"]["sessions_planned"],
+                "sessions_needed": entry["mini_project"]["sessions_needed"],
+                "missing": entry["missing"],
+            }
+            for entry in unscheduled_mini_projects(user.id)
+        ],
     }
 
 

@@ -709,6 +709,37 @@ def unscheduled_projects(user_id):
     )
 
 
+def unscheduled_mini_projects(user_id):
+    """Mini-projects with fewer sessions planned than they need, for Not scheduled.
+
+    New plan mode only. Planned is done plus booked for the mini-project from
+    today on (``sessions_planned``); one short of ``sessions_needed`` is listed,
+    with how many are missing. The same projects as ``unscheduled_projects``
+    looks at - active, not waiting, not in a group - are the only ones asked,
+    by title, each one's mini-projects in plan order.
+    """
+    today = today_local()
+    projects = (
+        Project.query.filter(
+            Project.user_id == user_id,
+            Project.is_archived.is_(False),
+            Project.is_new_plan_mode.is_(True),
+            Project.is_group.is_(False),
+            Project.waiting_for_project_id.is_(None),
+            Project.id.notin_(sorted(active_group_member_ids(user_id))),
+        )
+        .order_by(func.lower(Project.title).asc())
+        .all()
+    )
+    found = []
+    for project in projects:
+        for entry in serialize_mini_projects(project, today):
+            missing = entry["sessions_needed"] - entry["sessions_planned"]
+            if missing > 0:
+                found.append({"project": project, "mini_project": entry, "missing": missing})
+    return found
+
+
 def session_counts_since(user_id, first_day, last_day):
     """``(booked, done)`` slots between the two dates, inclusive.
 

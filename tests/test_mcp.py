@@ -575,3 +575,39 @@ class BlockOptionsMiniProjectTests(McpTestCase):
         private = [option for option in options if option["id"] == self.private.id]
         self.assertEqual(private[1]["step"], tools.PRIVATE)
         self.assertNoSecretLeaked()
+
+
+class NotScheduledMiniProjectTests(McpTestCase):
+    def test_mini_projects_short_of_planned_sessions_are_listed(self):
+        self.public.long_goal = "# Research\n- a\n\n# Prototype\n- b\n\n# Ideas\n- c"
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        self.private.waiting_for_project_id = None
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        research, prototype = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"]
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=research["id"], sessions_needed=2)
+
+        listed = {entry["mini_project_id"]: entry for entry in self.call("get_today")["mini_projects_to_plan"]}
+        self.assertEqual(listed[research["id"]]["missing"], 2)
+        self.assertEqual(listed[prototype["id"]]["missing"], 1)
+
+        # One session booked for Prototype covers what it needs, so it leaves the list.
+        day = (today_local() + timedelta(days=3)).isoformat()
+        self.call("book_session", project_id=self.public.id, date=day, slot="A", mini_project_id=prototype["id"])
+        listed = {entry["mini_project_id"]: entry for entry in self.call("get_today")["mini_projects_to_plan"]}
+        self.assertNotIn(prototype["id"], listed)
+        self.assertEqual(listed[research["id"]]["missing"], 2)
+        self.assertNoSecretLeaked()
+
+    def test_the_home_page_lists_them_with_a_plan_button(self):
+        self.public.long_goal = "# Research\n- a\n\n# Ideas\n- c"
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        mini = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"][0]
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn(f'data-mini-project-id="{mini["id"]}"', page)
+        self.assertIn("1 more to plan", page)
