@@ -634,6 +634,7 @@
             age.title = `Open since ${mini.created_on}`;
             age.innerHTML = `<i class="fa-regular fa-clock" aria-hidden="true"></i><span>${mini.age_days} d open</span>`;
             bar.appendChild(age);
+            bar.appendChild(this._createMiniPlanned(mini));
 
             const sessions = document.createElement("div");
             sessions.className = "mini-project-sessions";
@@ -671,6 +672,31 @@
             sessions.append(dots, count, steppers);
             bar.appendChild(sessions);
             return bar;
+        }
+
+        /*
+         * The planned sessions: the next one ("Thu 11.12 · A") and how many more,
+         * or a dashed "Plan" when there is none. It opens the mini-calendar.
+         */
+        _createMiniPlanned(mini) {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            const sessions = mini.sessions || [];
+            const next = sessions.find((session) => session.state === "planned");
+            if (next) {
+                const [year, month, day] = next.date.split("-");
+                const more = (mini.planned_count || 1) - 1;
+                chip.className = `mini-project-chip mini-project-planned${next.is_today ? " is-today" : ""}`;
+                chip.title = `${mini.planned_count} planned - show them`;
+                chip.innerHTML = `<i class="fa-regular fa-calendar" aria-hidden="true"></i><span>${next.is_today ? "Today" : `${next.weekday} ${day}.${month}`} · ${next.slot}</span>`
+                    + (more > 0 ? `<span class="mini-project-chip-muted">+${more}</span>` : "");
+            } else {
+                chip.className = "mini-project-chip mini-project-planned is-empty";
+                chip.title = "No session planned - show the calendar";
+                chip.innerHTML = "<i class=\"fa-regular fa-calendar\" aria-hidden=\"true\"></i><span>Not planned</span>";
+            }
+            chip.addEventListener("click", () => this.options.onMiniProjectSessions?.(mini));
+            return chip;
         }
 
         _createMiniDeadline(mini) {

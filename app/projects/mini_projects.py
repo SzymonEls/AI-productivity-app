@@ -117,10 +117,16 @@ def _drop(row):
         row.project.mini_projects.remove(row)
     if row.id is None:
         return
-    ProjectDaySlot.query.filter_by(mini_project_id=row.id).update(
-        {"mini_project_id": None}, synchronize_session="fetch"
-    )
+    _release_bookings([row.id])
     db.session.delete(row)
+
+
+def _release_bookings(ids):
+    """Sessions planned for or counted towards these mini-projects go back to the project."""
+    for column in (ProjectDaySlot.mini_project_id, ProjectDaySlot.planned_mini_project_id):
+        ProjectDaySlot.query.filter(column.in_(ids)).update(
+            {column.key: None}, synchronize_session="fetch"
+        )
 
 
 def credited_counts(project):
@@ -146,14 +152,18 @@ def credit_session(booking):
     """Count a booking's session towards a mini-project, or take it back.
 
     Called wherever a session's done flag changes. Done and not yet counted:
-    it goes to the first mini-project that still needs a session (none when all
-    have what they need). Not done: whatever it counted towards lets it go.
+    it goes to the mini-project it was planned for, or else to the first one that
+    still needs a session (none when all have what they need). Not done: whatever it counted towards lets it go.
     """
     if not booking.is_done:
         booking.mini_project_id = None
         return
     project = booking.project
     if booking.mini_project_id is not None or project is None or not project.is_new_plan_mode:
+        return
+    # Planned for a mini-project: that is the one it counts towards, needed or not.
+    if booking.planned_mini_project_id is not None:
+        booking.mini_project_id = booking.planned_mini_project_id
         return
     sync_mini_projects(project)
     counts = credited_counts(project)
@@ -191,9 +201,7 @@ def leave_new_plan_mode(project):
 
     ids = [row.id for row in project.mini_projects if row.id is not None]
     if ids:
-        ProjectDaySlot.query.filter(ProjectDaySlot.mini_project_id.in_(ids)).update(
-            {"mini_project_id": None}, synchronize_session="fetch"
-        )
+        _release_bookings(ids)
     for row in list(project.mini_projects):
         project.mini_projects.remove(row)
     project.is_new_plan_mode = False
@@ -213,6 +221,7 @@ def serialize_mini_projects(project, today=None):
         return []
     today = today or _today()
     counts = credited_counts(project)
+    sessions = _sessions_by_mini_project(project)
     entries = []
     for row in project.mini_projects:
         created = ensure_utc(row.created_at) if row.created_at else utc_now()
@@ -229,9 +238,70 @@ def serialize_mini_projects(project, today=None):
                 "age_days": max(0, (today - created_day).days),
                 "sessions_needed": row.sessions_needed,
                 "sessions_done": sessions_done(row, counts),
+                # Every session planned for it or counted towards it, earliest
+                # first: the strip's chip names the next one, its calendar all.
+                "sessions": [_session_entry(booking, today) for booking in sessions.get(row.id, [])],
+                "planned_count": sum(
+                    1 for booking in sessions.get(row.id, []) if booking.slot_date >= today and not booking.is_done
+                ),
             }
         )
     return entries
+
+
+def _sessions_by_mini_project(project):
+    found = {}
+    bookings = (
+        ProjectDaySlot.query.filter(
+            ProjectDaySlot.project_id == project.id,
+            (ProjectDaySlot.planned_mini_project_id.isnot(None)) | (ProjectDaySlot.mini_project_id.isnot(None)),
+        )
+        .order_by(ProjectDaySlot.slot_date.asc(), ProjectDaySlot.slot.asc())
+        .all()
+    )
+    for booking in bookings:
+        owner = booking.planned_mini_project_id or booking.mini_project_id
+        found.setdefault(owner, []).append(booking)
+    return found
+
+
+def _session_entry(booking, today):
+    if booking.is_done:
+        state = "done"
+    elif booking.is_failed:
+        state = "failed"
+    elif booking.slot_date < today:
+        state = "missed"
+    else:
+        state = "planned"
+    return {
+        "date": booking.slot_date.isoformat(),
+        "weekday": booking.slot_date.strftime("%a"),
+        "slot": booking.slot,
+        "state": state,
+        "is_today": booking.slot_date == today,
+        # Booked for the whole project and counted here once done.
+        "is_planned_here": booking.planned_mini_project_id is not None,
+    }
+
+
+def booking_step(booking):
+    """What a booked block names as its step: the mini-project it was planned for, if any.
+
+    None when the booking was made for the whole project - the caller then uses
+    the plan's first heading (or a group's members), as before.
+    """
+    mini = booking.planned_mini_project if booking is not None else None
+    if mini is None or booking.project is None or not booking.project.is_new_plan_mode:
+        return None
+    return mini.title
+
+
+def mini_project_of(project, mini_project_id):
+    """The project's mini-project with this id, or None."""
+    if mini_project_id is None or not project.is_new_plan_mode:
+        return None
+    return next((row for row in project.mini_projects if row.id == mini_project_id), None)
 
 
 def parse_deadline(value):
