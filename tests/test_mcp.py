@@ -180,6 +180,19 @@ class PrivacyTests(McpTestCase):
         self.assertIn("Write chapter one", project["plan"])
         self.assertEqual(project["current_step"], "Write chapter one")
 
+    def test_get_project_lists_planned_sessions(self):
+        today = today_local()
+        project = self.call("get_project", project_id=self.private.id)["project"]
+        self.assertEqual(
+            project["planned_sessions"],
+            [
+                {"date": today.isoformat(), "slot": "A"},
+                {"date": (today + timedelta(days=2)).isoformat(), "slot": "B"},
+            ],
+        )
+        public = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertEqual(public["planned_sessions"], [])
+
     def test_private_thoughts_and_plan_cannot_be_changed(self):
         for field in ("thoughts", "plan"):
             answer = self.call("update_project", project_id=self.private.id, **{field: "overwritten"})
