@@ -113,8 +113,7 @@
         shown = parse((next || mini.sessions[mini.sessions.length - 1] || { date: iso(new Date()) }).date);
         shown = new Date(shown.getFullYear(), shown.getMonth(), 1);
         modalEl.querySelector("[data-mini-calendar-summary]").textContent =
-            `${mini.sessions_done} / ${mini.sessions_needed} sessions done` +
-            (mini.planned_count ? ` · ${mini.planned_count} planned` : "") +
+            `${mini.sessions_done} done / ${mini.sessions_planned} planned / ${mini.sessions_needed} needed` +
             (mini.deadline ? ` · deadline ${mini.deadline_label}` : "");
         planButton.dataset.projectId = project.id;
         planButton.dataset.projectTitle = project.title;

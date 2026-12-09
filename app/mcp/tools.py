@@ -442,6 +442,8 @@ def _mini_projects(project):
             "days_open": entry["age_days"],
             "sessions_needed": entry["sessions_needed"],
             "sessions_done": entry["sessions_done"],
+            # Done plus booked for it from today on.
+            "sessions_planned": entry["sessions_planned"],
             # Planned for it, or counted towards it once done.
             "sessions": [
                 {"date": session["date"], "weekday": session["weekday"], "slot": session["slot"], "state": session["state"]}

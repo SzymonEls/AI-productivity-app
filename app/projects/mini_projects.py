@@ -217,6 +217,10 @@ def serialize_mini_projects(project, today=None):
     sessions = _sessions_by_mini_project(project)
     entries = []
     for row in project.mini_projects:
+        entries_for_row = [_session_entry(booking, today) for booking in sessions.get(row.id, [])]
+        done = sessions_done(row, counts)
+        # Still to come: booked for it from today on, neither done nor failed.
+        upcoming = sum(1 for entry in entries_for_row if entry["state"] == "planned")
         created = ensure_utc(row.created_at) if row.created_at else utc_now()
         created_day = created.astimezone(app_timezone()).date()
         entries.append(
@@ -230,13 +234,14 @@ def serialize_mini_projects(project, today=None):
                 "created_on": created_day.isoformat(),
                 "age_days": max(0, (today - created_day).days),
                 "sessions_needed": row.sessions_needed,
-                "sessions_done": sessions_done(row, counts),
+                "sessions_done": done,
+                # Done plus still to come: what the strip's "done / planned /
+                # needed" puts in the middle.
+                "sessions_planned": done + upcoming,
                 # Every session planned for it or counted towards it, earliest
                 # first: the strip's chip names the next one, its calendar all.
-                "sessions": [_session_entry(booking, today) for booking in sessions.get(row.id, [])],
-                "planned_count": sum(
-                    1 for booking in sessions.get(row.id, []) if booking.slot_date >= today and not booking.is_done
-                ),
+                "sessions": entries_for_row,
+                "planned_count": upcoming,
             }
         )
     return entries

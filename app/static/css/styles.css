@@ -4938,6 +4938,11 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
     background: transparent;
 }
 .mini-project-dot.is-done { background: var(--project-section-accent, var(--primary)); }
+.mini-project-dot.is-planned {
+    background: linear-gradient(90deg, var(--project-section-accent, var(--primary)) 50%, transparent 50%);
+}
+.mini-project-count-planned { color: var(--foreground); }
+.mini-project-sessions.is-underplanned .mini-project-count-planned { color: #d97706; font-weight: 600; }
 .mini-project-count { color: var(--muted-foreground); }
 .mini-project-count strong { color: var(--foreground); font-weight: 600; }
 .mini-project-steppers { display: inline-flex; }

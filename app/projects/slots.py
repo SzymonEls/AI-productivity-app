@@ -1195,7 +1195,7 @@ def _mini_project_candidates(project, bookings, reason, day, today):
                 "title": project.title,
                 "mini_title": entry["title"],
                 "plan_heading": entry["title"],
-                "sessions_label": f"{entry['sessions_done']} / {entry['sessions_needed']} sessions",
+                "sessions_label": f"{entry['sessions_done']} done / {entry['sessions_planned']} planned / {entry['sessions_needed']} needed",
                 "is_group": False,
                 "last_session": "",
                 "is_starred": bool(project.is_starred),
