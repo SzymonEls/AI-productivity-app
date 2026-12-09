@@ -543,3 +543,26 @@ class MiniProjectPlanningTests(McpTestCase):
         self.assertTrue(booked["ok"], booked)
         self.call("get_schedule", start_date=day.isoformat(), end_date=day.isoformat())
         self.assertNoSecretLeaked()
+
+
+class BlockOptionsMiniProjectTests(McpTestCase):
+    def test_block_options_offers_each_mini_project_with_its_id(self):
+        self.public.long_goal = "# Research\n- a\n\n# Ideas\n- b"
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        # A project waiting for another is not offered at all; this one has to be.
+        self.private.waiting_for_project_id = None
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        day = (today_local() + timedelta(days=4)).isoformat()
+        options = self.call("block_options", date=day, slot="A")["options"]
+        public = [option for option in options if option["id"] == self.public.id]
+        self.assertEqual(len(public), 2)
+        self.assertNotIn("mini_project_id", public[0])
+        self.assertEqual(public[1]["step"], "Research")
+        mini_id = public[1]["mini_project_id"]
+        booked = self.call("book_session", project_id=self.public.id, date=day, slot="A", mini_project_id=mini_id)
+        self.assertTrue(booked["ok"], booked)
+        private = [option for option in options if option["id"] == self.private.id]
+        self.assertEqual(private[1]["step"], tools.PRIVATE)
+        self.assertNoSecretLeaked()

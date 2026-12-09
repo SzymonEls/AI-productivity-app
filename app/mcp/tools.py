@@ -99,7 +99,10 @@ INSTRUCTIONS = (
     f"app's timezone. Projects marked private show {PRIVATE} in place of their thoughts, "
     "plan, current step and session notes; that is deliberate, so never guess at those or "
     "try to work around it. You can still plan private projects' sessions. The user makes "
-    "the decisions: propose changes to the plan before making many of them."
+    "the decisions: propose changes to the plan before making many of them. A project in new "
+    "plan mode (is_new_plan_mode) treats every '# ' section of its plan but the last as a "
+    "mini-project with its own deadline and sessions; get_project lists them, and a session can "
+    "be booked for one with book_session's mini_project_id."
 )
 
 
@@ -499,7 +502,9 @@ def list_inbox(user, arguments):
 @tool(
     "block_options",
     "Which projects could take one block on one day, and why the others cannot (the "
-    "one-block-a-day rule, a taken block) - what the planner offers when booking.",
+    "one-block-a-day rule, a taken block) - what the planner offers when booking. A project in "
+    "new plan mode is followed by one option per mini-project (with mini_project_id, to pass "
+    "to book_session).",
     {"date": DATE, "slot": SLOT},
     required=("date", "slot"),
     read_only=True,
@@ -513,19 +518,24 @@ def block_options(user, arguments):
             Project.user_id == user.id, Project.id.in_([entry["id"] for entry in candidates])
         ).all()
     }
-    return {
-        "options": [
-            {
-                **_brief(projects[entry["id"]]),
-                "step": _step(projects[entry["id"]]),
-                "can_take": entry["can_take"],
-                "reason": entry["reason"],
-                "deadline_warning": entry["deadline_warning"],
-                "last_session": entry["last_session"],
-            }
-            for entry in candidates
-        ]
+    return {"options": [_block_option(projects[entry["id"]], entry) for entry in candidates]}
+
+
+def _block_option(project, entry):
+    option = {
+        **_brief(project),
+        "step": _step(project),
+        "can_take": entry["can_take"],
+        "reason": entry["reason"],
+        "deadline_warning": entry["deadline_warning"],
+        "last_session": entry["last_session"],
     }
+    # A mini-project's own option: its title is a plan heading, so plan text.
+    if entry.get("mini_project_id"):
+        option["mini_project_id"] = entry["mini_project_id"]
+        option["step"] = _hidden(project, entry["mini_title"])
+        option["sessions"] = entry["sessions_label"]
+    return option
 
 
 # --- writing through the pages' own endpoints ---------------------------------------------
