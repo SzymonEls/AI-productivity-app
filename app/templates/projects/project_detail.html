@@ -408,7 +408,7 @@
                             <ul class="planned-sessions-list list-unstyled mb-0">
                                 {% for booking in upcoming_sessions %}
                                     <li class="planned-session{% if booking.slot_date == today %} is-today{% endif %}">
-                                        <span class="planned-session-date">{{ booking.slot_date.strftime('%d.%m.%Y') }}</span>
+                                        <span class="planned-session-date">{{ booking.slot_date.strftime('%d.%m.%Y') }} <span class="planned-session-weekday">{{ booking.slot_date.strftime('%a') }}</span></span>
                                         <span class="planned-session-slot">Block {{ booking.slot }}</span>
                                     </li>
                                 {% endfor %}
