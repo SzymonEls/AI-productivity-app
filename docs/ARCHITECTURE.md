@@ -83,6 +83,7 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   on the day at the latest — see point 24. `is_problematic` flags every session still to come red with a "!" — see point 25.
   `sessions_per_week` (a float above 0 up to 7, default 1 — 0.25 is one session every four
   weeks) is the fewest sessions a week it should get — see point 18.
+  `is_new_plan_mode` turns every plan section but the last into a mini-project — see point 30.
 - **ProjectTimeEntry** — a work session for a project (`started_at`/`ended_at`, `description`).
   `project_id` is optional and **has no cascade**: deleting a project orphans the entries instead of deleting them;
   `project_title_snapshot` remembers the project's name ([app/models.py:98-131](../app/models.py#L98-L131)).
@@ -92,7 +93,8 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   `is_done` marks that day's session finished - it lives on the slot, so it clears itself tomorrow.
   `is_failed` is the other way it can end (see point 25); the two are never set together.
   `postponed_count` is how often the session has been pushed onto a later day - a record only;
-  it no longer colours anything (see point 18).
+  it no longer colours anything (see point 18). `mini_project_id` names the mini-project a done
+  session counted towards in new plan mode (point 30), None otherwise.
   Unique on `(user_id, slot_date, slot)`, so a slot never holds two projects. Unlike
   `ProjectTimeEntry` it **does** cascade from `Project`: a slot left by a deleted project is an
   empty booking, not history. The rule "at most one slot a day per project" (as many days as you like) is enforced in
@@ -135,7 +137,12 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   The folded events are sent along anyway, hidden, for the schedule's "Ungroup calendars" switch
   (point 17).
 
-The schema in the code matches the latest migration (`20261126_0040`).
+- **ProjectMiniProject** — one plan section of a project in new plan mode (point 30): its
+  `title` and `position` (which tie it to its `# ` heading), an optional `deadline`,
+  `sessions_needed`, and `sessions_done_adjust`, the user's correction on top of the done sessions
+  credited to it. Cascades from `Project`.
+
+The schema in the code matches the latest migration (`20261209_0042`).
 
 ## Responsibility boundaries
 
@@ -827,6 +834,24 @@ The schema in the code matches the latest migration (`20261126_0040`).
     - The tests in [tests/test_mcp.py](../tests/test_mcp.py) mark every private field with one
       word and check that no answer from any tool contains it
       (`python -m unittest discover tests`).
+
+30. **In new plan mode a section is a mini-project, but the sessions stay the project's.**
+    The settings switch `is_new_plan_mode` ([app/projects/mini_projects.py](../app/projects/mini_projects.py)).
+    Every `# ` section with a title but the last gets a `ProjectMiniProject` row; the last stays a
+    plain list. Headings have no ids, so `sync_mini_projects` ties rows to sections by title first,
+    then by position for a section renamed where it stands; anything else is a new row, and a row
+    whose section is gone (deleted, archived) is dropped. It runs on every plan save, on archive and
+    restore, on opening the project page and in get_project/update_project over MCP.
+    The block editor draws the strip under each heading (deadline, days open, sessions done /
+    needed) and matches it to its heading the same way; the Markdown editor mode shows none.
+    Booking is unchanged: sessions are the whole project's. A session ticked done counts towards
+    the first mini-project that still needs one (`credit_session`, called wherever `is_done`
+    changes) and remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving
+    it to another day takes it back. Sessions done = credited done bookings + `sessions_done_adjust`.
+    Switching the mode off keeps the plan and the bookings, makes the nearest mini-project deadline
+    from today on the project's deadline (unless the project's own comes first), and drops the rows.
+    Over MCP: `is_new_plan_mode` and `mini_projects` in get_project (titles are plan text, so
+    `[private]` for a private project), the switch in update_project, and update_mini_project.
 
 Things not determined (literally "I don't know"):
 - [app/templates/icons.html](../app/templates/icons.html) is not rendered by anything — purpose unknown.

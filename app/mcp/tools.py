@@ -38,10 +38,16 @@ from ..api import routes as api_routes
 from ..extensions import db
 from ..inbox import routes as inbox_routes
 from ..integrations.feeds import events_by_date
-from ..models import InboxItem, Project, ProjectDaySlot, Task
+from ..models import InboxItem, Project, ProjectDaySlot, ProjectMiniProject, Task
 from ..projects import routes as project_routes
 from ..projects.day_notes import notes_from
 from ..projects.groups import group_heading
+from ..projects.mini_projects import (
+    enter_new_plan_mode,
+    leave_new_plan_mode,
+    serialize_mini_projects,
+    sync_mini_projects,
+)
 from ..projects.slots import (
     DEADLINE_RULE_DAY_BEFORE,
     DEADLINE_RULE_SAME_DAY,
@@ -205,6 +211,7 @@ def _project_summary(project, booked_labels, last_labels):
         "is_problematic": bool(project.is_problematic),
         "sessions_per_week": project.sessions_per_week,
         "list_group": project.list_group or "",
+        "is_new_plan_mode": bool(project.is_new_plan_mode),
         "deadline": _deadline(project),
         "current_step": _step(project),
         "booked": booked_labels.get(project.id, []),
@@ -375,13 +382,19 @@ def list_projects(user, arguments):
     "get_project",
     "One project in full: its settings, its thoughts, its Markdown plan and the archived part "
     f"of the plan, and a group's member projects. A private project returns {PRIVATE} in place "
-    "of the thoughts and the plan.",
+    "of the thoughts and the plan. In new plan mode (is_new_plan_mode) it also lists "
+    "mini_projects: every '# ' section of the plan but the last, with its deadline, how many "
+    "days it has been open, and its sessions needed and done.",
     {"project_id": PROJECT_ID},
     required=("project_id",),
     read_only=True,
 )
 def get_project(user, arguments):
     project = _user_project(user, arguments.get("project_id"))
+    # Line the mini-projects up with the plan first, as the project page does,
+    # so their ids are the ones update_mini_project takes.
+    if sync_mini_projects(project):
+        _commit("Failed to read the project's mini-projects.")
     booked = planned_session_labels_by_project(user.id)
     last = project_last_session_labels(user.id, [project])
     data = {
@@ -395,11 +408,30 @@ def get_project(user, arguments):
             for entry in upcoming_bookings(user.id, project.id)
         ],
     }
+    if project.is_new_plan_mode:
+        data["mini_projects"] = _mini_projects(project)
     if project.is_group:
         data["members"] = [_brief(member) for member in project.active_members]
     if is_private(project):
         data["private_notice"] = PRIVATE_REFUSAL
     return {"project": data}
+
+
+def _mini_projects(project):
+    """New plan mode's mini-projects. A title is a plan heading, so it is plan text."""
+    return [
+        {
+            "id": entry["id"],
+            "position": entry["position"],
+            "title": _hidden(project, entry["title"]),
+            "deadline": entry["deadline"],
+            "created_on": entry["created_on"],
+            "days_open": entry["age_days"],
+            "sessions_needed": entry["sessions_needed"],
+            "sessions_done": entry["sessions_done"],
+        }
+        for entry in serialize_mini_projects(project)
+    ]
 
 
 @tool(
@@ -869,6 +901,13 @@ def create_project(user, arguments):
         "is_problematic": {"type": "boolean"},
         "is_archived": {"type": "boolean", "description": "Archived projects drop out of the planning."},
         "list_group": LIST_GROUP,
+        "is_new_plan_mode": {
+            "type": "boolean",
+            "description": "New plan mode: every '# ' section of the plan but the last becomes a "
+            "mini-project with its own deadline and sessions. Switching it off keeps the plan and "
+            "the bookings and moves the nearest upcoming mini-project deadline to the project, but "
+            "loses the other deadlines and the session counts - ask the user first. Not for a group.",
+        },
     },
     required=("project_id",),
 )
@@ -890,9 +929,53 @@ def update_project(user, arguments):
     for flag in ("is_starred", "is_problematic", "is_archived"):
         if flag in arguments:
             setattr(project, flag, bool(arguments[flag]))
+    if "is_new_plan_mode" in arguments:
+        wanted = bool(arguments["is_new_plan_mode"])
+        if wanted and project.is_group:
+            raise ToolError("A group has no plan of its own, so it has no new plan mode.")
+        if wanted and not project.is_new_plan_mode:
+            enter_new_plan_mode(project)
+        elif not wanted and project.is_new_plan_mode:
+            leave_new_plan_mode(project)
+    sync_mini_projects(project)
 
     _commit("Failed to save the project.")
     return {"message": "Project updated.", "project": _brief(project)}
+
+
+@tool(
+    "update_mini_project",
+    "Change one mini-project of a project in new plan mode (ids from get_project): its "
+    "deadline (YYYY-MM-DD, or null to clear), how many sessions it needs, or how many are "
+    "done. Only the fields given change. A session of the project ticked done counts towards "
+    "the first mini-project that still needs one by itself; sessions_done is for corrections.",
+    {
+        "project_id": PROJECT_ID,
+        "mini_project_id": {"type": "integer"},
+        "deadline": {"type": ["string", "null"], "description": "YYYY-MM-DD, or null to clear."},
+        "sessions_needed": {"type": "integer", "description": "0 to 99."},
+        "sessions_done": {"type": "integer", "description": "0 to 99."},
+    },
+    required=("project_id", "mini_project_id"),
+)
+def update_mini_project(user, arguments):
+    project = _user_project(user, arguments.get("project_id"))
+    if not project.is_new_plan_mode:
+        raise ToolError("This project is not in new plan mode.")
+    sync_mini_projects(project)
+    mini_project = ProjectMiniProject.query.filter_by(
+        id=_int(arguments.get("mini_project_id"), "mini_project_id"), project_id=project.id, user_id=user.id
+    ).first()
+    if mini_project is None:
+        raise ToolError("Unknown mini-project. Read the project again: its sections may have changed.")
+    values = _sent(arguments, ("deadline", "sessions_needed", "sessions_done"))
+    if "deadline" in values and values["deadline"] is None:
+        values["deadline"] = ""
+    error = project_routes.apply_mini_project_changes(mini_project, values)
+    if error:
+        raise ToolError(error)
+    _commit("Failed to save the mini-project.")
+    return {"message": "Mini-project updated.", "mini_projects": _mini_projects(project)}
 
 
 @tool(

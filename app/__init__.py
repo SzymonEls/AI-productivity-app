@@ -28,7 +28,7 @@ def create_app(config_class=Config):
     login_manager.init_app(app)
     migrate.init_app(app, db)
 
-    from .models import CalendarFeed, DayNote, InboxItem, LoginAttempt, MoodRating, Project, ProjectDaySlot, ProjectTimeEntry, ProjectTimelineGroup, ProjectTimelineItem, Task, User  # noqa: F401
+    from .models import CalendarFeed, DayNote, InboxItem, LoginAttempt, MoodRating, Project, ProjectDaySlot, ProjectMiniProject, ProjectTimeEntry, ProjectTimelineGroup, ProjectTimelineItem, Task, User  # noqa: F401
     from .api.routes import api_bp
     from .auth.routes import auth_bp
     from .demo import register_demo_mode

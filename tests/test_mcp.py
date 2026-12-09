@@ -19,7 +19,7 @@ os.environ.setdefault("SECRET_KEY", "test")
 
 from app import create_app  # noqa: E402
 from app.extensions import db  # noqa: E402
-from app.models import InboxItem, Project, ProjectDaySlot, ProjectTimeEntry, User  # noqa: E402
+from app.models import InboxItem, Project, ProjectDaySlot, ProjectMiniProject, ProjectTimeEntry, User  # noqa: E402
 from app.mcp import tools  # noqa: E402
 from app.projects.slots import today_local  # noqa: E402
 
@@ -318,3 +318,150 @@ class ListGroupTests(McpTestCase):
         answer = self.call("create_project", title="Grouped", list_group="Home")
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(Project.query.filter_by(title="Grouped").one().list_group, "Home")
+
+
+class NewPlanModeTests(McpTestCase):
+    PLAN = "# Research\n- [ ] read\n\n# Prototype\n- [ ] build\n\n# Ideas\n- dark mode"
+
+    def setUp(self):
+        super().setUp()
+        self.public.long_goal = self.PLAN
+        db.session.commit()
+
+    def minis(self, project=None):
+        return self.call("get_project", project_id=(project or self.public).id)["project"]["mini_projects"]
+
+    def test_switching_on_makes_every_section_but_the_last_a_mini_project(self):
+        answer = self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.assertTrue(answer["ok"], answer)
+        project = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertTrue(project["is_new_plan_mode"])
+        self.assertEqual([entry["title"] for entry in project["mini_projects"]], ["Research", "Prototype"])
+        self.assertEqual(project["mini_projects"][0]["sessions_needed"], 1)
+        self.assertEqual(project["mini_projects"][0]["sessions_done"], 0)
+        self.assertIsNone(project["mini_projects"][0]["deadline"])
+
+    def test_off_mode_lists_no_mini_projects(self):
+        self.assertNotIn("mini_projects", self.call("get_project", project_id=self.public.id)["project"])
+
+    def test_update_mini_project_sets_deadline_and_sessions(self):
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        first = self.minis()[0]
+        day = (today_local() + timedelta(days=5)).isoformat()
+        answer = self.call(
+            "update_mini_project", project_id=self.public.id, mini_project_id=first["id"],
+            deadline=day, sessions_needed=3, sessions_done=2,
+        )
+        self.assertTrue(answer["ok"], answer)
+        first = self.minis()[0]
+        self.assertEqual((first["deadline"], first["sessions_needed"], first["sessions_done"]), (day, 3, 2))
+
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=first["id"], deadline=None)
+        self.assertIsNone(self.minis()[0]["deadline"])
+        bad = self.call("update_mini_project", project_id=self.public.id, mini_project_id=first["id"], sessions_needed=-1)
+        self.assertFalse(bad["ok"])
+
+    def test_a_done_session_counts_towards_the_first_unfinished_mini_project(self):
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        today = today_local()
+        self.call("book_session", project_id=self.public.id, date=today.isoformat(), slot="B")
+        self.call("set_session_state", date=today.isoformat(), slot="B", state="done")
+        self.assertEqual([entry["sessions_done"] for entry in self.minis()], [1, 0])
+
+        # The first one has what it needs, so the next session goes to the second.
+        yesterday = today - timedelta(days=1)
+        db.session.add(ProjectDaySlot(user_id=self.user.id, project_id=self.public.id, slot_date=yesterday, slot="A"))
+        db.session.commit()
+        answer = self.call("set_session_state", date=yesterday.isoformat(), slot="A", state="done")
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual([entry["sessions_done"] for entry in self.minis()], [1, 1])
+
+        # Reopening takes it back from the one it counted towards.
+        self.call("set_session_state", date=today.isoformat(), slot="B", state="open")
+        self.assertEqual([entry["sessions_done"] for entry in self.minis()], [0, 1])
+
+    def test_renaming_or_moving_a_section_keeps_its_mini_project(self):
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        research = self.minis()[0]
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=research["id"], sessions_needed=4)
+
+        self.call("update_project", project_id=self.public.id, plan=self.PLAN.replace("# Research", "# Reading"))
+        self.assertEqual(self.minis()[0]["id"], research["id"])
+        self.assertEqual(self.minis()[0]["title"], "Reading")
+
+        moved = "# Prototype\n- [ ] build\n\n# Reading\n- [ ] read\n\n# Ideas\n- dark mode"
+        self.call("update_project", project_id=self.public.id, plan=moved)
+        by_title = {entry["title"]: entry for entry in self.minis()}
+        self.assertEqual(by_title["Reading"]["id"], research["id"])
+        self.assertEqual(by_title["Reading"]["sessions_needed"], 4)
+
+    def test_switching_off_hands_the_nearest_deadline_to_the_project(self):
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        first, second = self.minis()
+        near = today_local() + timedelta(days=3)
+        far = today_local() + timedelta(days=9)
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=first["id"], deadline=far.isoformat())
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=second["id"], deadline=near.isoformat())
+        booked = self.call("book_session", project_id=self.public.id, date=today_local().isoformat(), slot="B")
+        self.assertTrue(booked["ok"], booked)
+
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=False)
+        project = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertFalse(project["is_new_plan_mode"])
+        self.assertEqual(project["deadline"]["date"], near.isoformat())
+        self.assertEqual(project["plan"], self.PLAN)
+        self.assertEqual(len(project["planned_sessions"]), 1)
+        self.assertEqual(ProjectMiniProject.query.count(), 0)
+
+    def test_a_private_projects_mini_project_titles_stay_hidden(self):
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        db.session.commit()
+        answer = self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        self.assertTrue(answer["ok"], answer)
+        minis = self.minis(self.private)
+        self.assertEqual(len(minis), 1)
+        self.assertEqual(minis[0]["title"], tools.PRIVATE)
+        # Its deadline and sessions are planning, so those can still be set.
+        changed = self.call("update_mini_project", project_id=self.private.id, mini_project_id=minis[0]["id"], sessions_needed=2)
+        self.assertTrue(changed["ok"], changed)
+        self.assertNoSecretLeaked()
+
+
+class NewPlanModePageTests(McpTestCase):
+    def test_settings_switch_and_mini_project_endpoint(self):
+        self.public.long_goal = "# One\n- a\n\n# Two\n- b"
+        db.session.commit()
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        response = self.client.post(
+            f"/projects/{self.public.id}/edit",
+            data={"title": self.public.title, "short_goal": "", "long_goal": self.public.long_goal, "is_new_plan_mode": "true"},
+            headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        minis = response.get_json()["project"]["mini_projects"]
+        self.assertEqual([entry["title"] for entry in minis], ["One"])
+
+        response = self.client.post(
+            f"/projects/{self.public.id}/mini-projects/{minis[0]['id']}",
+            data={"sessions_needed": "3", "deadline": (today_local() + timedelta(days=2)).isoformat()},
+            headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        entry = response.get_json()["mini_projects"][0]
+        self.assertEqual((entry["sessions_needed"], entry["deadline_days"]), (3, 2))
+
+        page = self.client.get(f"/projects/{self.public.id}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"projectNewPlanMode", page.data)
+
+
+class MiniProjectDeadlineYearTests(McpTestCase):
+    def test_a_half_typed_year_is_refused(self):
+        self.public.long_goal = "# One\n- a\n\n# Two\n- b"
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        mini = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"][0]
+        answer = self.call("update_mini_project", project_id=self.public.id, mini_project_id=mini["id"], deadline="0002-12-20")
+        self.assertFalse(answer["ok"])

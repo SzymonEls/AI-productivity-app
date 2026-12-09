@@ -517,6 +517,7 @@
                 let hasSection = false;
                 let sectionIndex = -1;
                 let archivableIndex = 0;
+                const miniFor = this._matchMiniProjects();
                 this.blocks.forEach((block) => {
                     if (block.type === "h1") {
                         sectionIndex += 1;
@@ -528,6 +529,11 @@
                         card = document.createElement("div");
                         card.className = "project-markdown-section-card";
                         card.appendChild(this._createBlockEl(block, numbers, onlyBlock));
+                        const miniProject = miniFor.get(block.id);
+                        if (miniProject) {
+                            card.appendChild(this._createMiniProjectBar(miniProject));
+                            section.classList.add("is-mini-project");
+                        }
                         section.append(step, card);
                         // The archive endpoint only counts "# " headings that have text,
                         // so only titled sections get an archive button and its index
@@ -565,6 +571,168 @@
             if (this.selectedIds && this.selectedIds.length) {
                 this._paintSelection();
             }
+        }
+
+        /*
+         * New plan mode: which section heading shows which mini-project's strip.
+         *
+         * The server ties a mini-project to its section the same way
+         * (app/projects/mini_projects.py, ``sync_mini_projects``): by title, else by
+         * position for a section renamed where it stands. Every titled section but
+         * the last is a mini-project; one the server has not seen yet (typed since
+         * the last save) gets its strip after the save answers.
+         */
+        _matchMiniProjects() {
+            const found = new Map();
+            const minis = this.options.miniProjects || [];
+            if (!minis.length) return found;
+            const titled = this.blocks.filter((block) => block.type === "h1" && block.text.trim() !== "");
+            const sections = titled.slice(0, -1);
+            const used = new Set();
+            sections.forEach((block) => {
+                const title = block.text.trim();
+                const mini = minis.find((entry) => !used.has(entry.id) && entry.title === title);
+                if (mini) { found.set(block.id, mini); used.add(mini.id); }
+            });
+            sections.forEach((block, index) => {
+                if (found.has(block.id)) return;
+                const mini = minis.find((entry) => !used.has(entry.id) && entry.position === index);
+                if (mini) { found.set(block.id, mini); used.add(mini.id); }
+            });
+            return found;
+        }
+
+        setMiniProjects(list) {
+            this.options.miniProjects = Array.isArray(list) ? list : [];
+            this.renderAll();
+        }
+
+        _changeMiniProject(mini, fields) {
+            if (typeof this.options.onMiniProjectChange !== "function") return;
+            Promise.resolve(this.options.onMiniProjectChange(mini.id, fields)).then((list) => {
+                if (Array.isArray(list)) this.setMiniProjects(list);
+            });
+        }
+
+        /*
+         * The strip under a mini-project's heading: deadline, how long it has
+         * been open, and its sessions done out of needed. Not a block - it is
+         * not part of the Markdown and never round-trips through it.
+         */
+        _createMiniProjectBar(mini) {
+            const bar = document.createElement("div");
+            bar.className = "mini-project-bar";
+            bar.contentEditable = "false";
+            // Clicks here are not edits of the plan: keep the editor's own
+            // block handling (focus, selection, drag) out of them.
+            ["mousedown", "click", "keydown", "pointerdown"].forEach((type) => bar.addEventListener(type, (event) => event.stopPropagation()));
+
+            bar.appendChild(this._createMiniDeadline(mini));
+
+            const age = document.createElement("span");
+            age.className = "mini-project-chip mini-project-age";
+            age.title = `Open since ${mini.created_on}`;
+            age.innerHTML = `<i class="fa-regular fa-clock" aria-hidden="true"></i><span>${mini.age_days} d open</span>`;
+            bar.appendChild(age);
+
+            const sessions = document.createElement("div");
+            sessions.className = "mini-project-sessions";
+            if (mini.sessions_needed > 0 && mini.sessions_done >= mini.sessions_needed) sessions.classList.add("is-complete");
+            const dots = document.createElement("span");
+            dots.className = "mini-project-dots";
+            const total = Math.min(Math.max(mini.sessions_needed, mini.sessions_done), 12);
+            for (let i = 0; i < total; i += 1) {
+                const dot = document.createElement("button");
+                dot.type = "button";
+                dot.className = `mini-project-dot${i < mini.sessions_done ? " is-done" : ""}`;
+                // A click sets the count to this dot; on the last done dot it takes one back.
+                const target = i + 1 === mini.sessions_done ? i : i + 1;
+                dot.setAttribute("aria-label", `Mark ${target} of ${mini.sessions_needed} sessions done`);
+                dot.title = `${target} done`;
+                dot.addEventListener("click", () => this._changeMiniProject(mini, { sessions_done: target }));
+                dots.appendChild(dot);
+            }
+            const count = document.createElement("span");
+            count.className = "mini-project-count";
+            count.innerHTML = `<strong>${mini.sessions_done}</strong> / ${mini.sessions_needed} sessions`;
+            const steppers = document.createElement("span");
+            steppers.className = "mini-project-steppers";
+            [["−", -1, "One session fewer needed"], ["+", 1, "One session more needed"]].forEach(([label, step, aria]) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = label;
+                button.setAttribute("aria-label", aria);
+                button.title = aria;
+                const next = mini.sessions_needed + step;
+                button.disabled = next < 0 || next > 99;
+                button.addEventListener("click", () => this._changeMiniProject(mini, { sessions_needed: next }));
+                steppers.appendChild(button);
+            });
+            sessions.append(dots, count, steppers);
+            bar.appendChild(sessions);
+            return bar;
+        }
+
+        _createMiniDeadline(mini) {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            if (mini.deadline) {
+                const days = mini.deadline_days;
+                const tone = days < 0 ? " is-late" : (days <= 3 ? " is-soon" : "");
+                const when = days < 0 ? `${-days} d late` : (days === 0 ? "today" : `in ${days} d`);
+                chip.className = `mini-project-chip mini-project-deadline${tone}`;
+                chip.title = "Change the deadline";
+                chip.innerHTML = `<i class="fa-regular fa-calendar-check" aria-hidden="true"></i><span>${mini.deadline_label}</span><span class="mini-project-chip-muted">${when}</span>`;
+            } else {
+                chip.className = "mini-project-chip mini-project-deadline is-empty";
+                chip.title = "Set a deadline";
+                chip.innerHTML = "<i class=\"fa-regular fa-calendar-plus\" aria-hidden=\"true\"></i><span>Deadline</span>";
+            }
+            chip.addEventListener("click", () => {
+                // Swap the chip for a date field (and a clear button) in place.
+                const editor = document.createElement("span");
+                editor.className = "mini-project-chip mini-project-deadline-edit";
+                const input = document.createElement("input");
+                input.type = "date";
+                input.value = mini.deadline || "";
+                input.setAttribute("aria-label", "Deadline");
+                editor.appendChild(input);
+                let settled = false;
+                const finish = (value) => {
+                    if (settled) return;
+                    settled = true;
+                    if (value !== undefined && value !== (mini.deadline || "")) {
+                        this._changeMiniProject(mini, { deadline: value });
+                    } else {
+                        editor.replaceWith(chip);
+                    }
+                };
+                if (mini.deadline) {
+                    const clear = document.createElement("button");
+                    clear.type = "button";
+                    clear.className = "mini-project-deadline-clear";
+                    clear.setAttribute("aria-label", "Remove the deadline");
+                    clear.title = "Remove the deadline";
+                    clear.innerHTML = "<i class=\"fa-solid fa-xmark\" aria-hidden=\"true\"></i>";
+                    clear.addEventListener("mousedown", (event) => event.preventDefault());
+                    clear.addEventListener("click", () => finish(""));
+                    editor.appendChild(clear);
+                }
+                // Typing a date fires "change" as soon as the year has one digit
+                // ("0002-12-20"), so only a whole, plausible date is saved here;
+                // Enter and leaving the field save what is typed.
+                const plausible = (value) => /^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(value || "");
+                input.addEventListener("change", () => { if (plausible(input.value)) finish(input.value); });
+                input.addEventListener("keydown", (event) => {
+                    if (event.key === "Escape") finish(undefined);
+                    if (event.key === "Enter") { event.preventDefault(); finish(plausible(input.value) ? input.value : undefined); }
+                });
+                input.addEventListener("blur", () => setTimeout(() => finish(plausible(input.value) ? input.value : undefined), 150));
+                chip.replaceWith(editor);
+                input.focus();
+                try { input.showPicker?.(); } catch (error) { /* not every browser allows it here */ }
+            });
+            return chip;
         }
 
         _blockEls() {
