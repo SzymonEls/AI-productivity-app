@@ -554,6 +554,114 @@ class MiniProjectPlanningTests(McpTestCase):
         self.assertNoSecretLeaked()
 
 
+class ReservedSessionTests(McpTestCase):
+    """New plan mode: a session booked for no mini-project is a reserved one."""
+
+    def setUp(self):
+        super().setUp()
+        self.public.long_goal = MiniProjectPlanningTests.PLAN
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.research, self.prototype = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"]
+
+    def login(self):
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+
+    def test_a_session_of_the_whole_project_is_reserved_and_can_be_assigned(self):
+        day = (today_local() + timedelta(days=2)).isoformat()
+        booked = self.call("book_session", project_id=self.public.id, date=day, slot="A")
+        self.assertTrue(booked["ok"], booked)
+
+        project = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertEqual([entry["date"] for entry in project["reserved_sessions"]], [day])
+        self.assertTrue(project["planned_sessions"][0]["is_reserved"])
+        block = self.call("get_schedule", start_date=day, end_date=day)["days"][0]["blocks"][0]
+        self.assertTrue(block["session"]["is_reserved"])
+
+        # Given to Prototype it is no longer reserved, and counts as planned for it.
+        given = self.call("assign_session", date=day, slot="A", mini_project_id=self.prototype["id"])
+        self.assertTrue(given["ok"], given)
+        project = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertEqual(project["reserved_sessions"], [])
+        self.assertEqual(project["mini_projects"][1]["sessions_planned"], 1)
+        block = self.call("get_schedule", start_date=day, end_date=day)["days"][0]["blocks"][0]
+        self.assertNotIn("is_reserved", block["session"])
+        self.assertEqual(block["session"]["mini_project_id"], self.prototype["id"])
+
+        # Taken back, it is reserved again.
+        back = self.call("assign_session", date=day, slot="A", mini_project_id=None)
+        self.assertTrue(back["ok"], back)
+        project = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertEqual(len(project["reserved_sessions"]), 1)
+        self.assertEqual(project["mini_projects"][1]["sessions_planned"], 0)
+
+    def test_assigning_is_refused_outside_new_plan_mode_and_for_ended_sessions(self):
+        day = (today_local() + timedelta(days=2)).isoformat()
+        self.call("book_session", project_id=self.private.id, date=day, slot="C")
+        refused = self.call("assign_session", date=day, slot="C", mini_project_id=self.research["id"])
+        self.assertFalse(refused["ok"])
+
+        today = today_local().isoformat()
+        self.call("book_session", project_id=self.public.id, date=today, slot="B")
+        self.call("set_session_state", date=today, slot="B", state="done")
+        refused = self.call("assign_session", date=today, slot="B", mini_project_id=self.research["id"])
+        self.assertFalse(refused["ok"])
+        empty = self.call("assign_session", date=day, slot="B", mini_project_id=self.research["id"])
+        self.assertFalse(empty["ok"])
+
+    def test_the_planner_lists_reserved_sessions_for_a_mini_project(self):
+        self.login()
+        day = (today_local() + timedelta(days=3)).isoformat()
+        self.call("book_session", project_id=self.public.id, date=day, slot="B")
+        start = today_local().isoformat()
+        window = self.client.get(
+            f"/projects/{self.public.id}/schedule-window?mini_project_id={self.research['id']}&start={start}&days=28"
+        ).get_json()
+        self.assertEqual(len(window["days"]), 28)
+        self.assertEqual([entry["date"] for entry in window["reserved"]], [day])
+        self.assertEqual(window["summary"], {"done": 0, "planned": 0, "needed": 1})
+        cell = next(entry for entry in window["days"] if entry["date"] == day)["slots"][1]
+        self.assertTrue(cell["is_this_project"] and cell["is_reserved"])
+
+        answer = self.client.post(
+            "/projects/schedule/session-mini-project",
+            json={"date": day, "slot": "B", "assign": self.research["id"], "project_id": self.public.id,
+                  "mini_project_id": self.research["id"], "window_start": start, "window_days": 28},
+        ).get_json()
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(answer["reserved"], [])
+        self.assertEqual(answer["summary"]["planned"], 1)
+
+    def test_the_slot_picker_gives_each_row_its_sessions_and_deadline(self):
+        self.login()
+        booked_day = (today_local() + timedelta(days=1)).isoformat()
+        self.call("book_session", project_id=self.public.id, date=booked_day, slot="A")
+        deadline = (today_local() + timedelta(days=9)).isoformat()
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=self.research["id"], deadline=deadline)
+        day = (today_local() + timedelta(days=4)).isoformat()
+        rows = self.client.get(f"/projects/schedule/candidates?date={day}&slot=A").get_json()["projects"]
+        project = next(row for row in rows if row["id"] == self.public.id and not row.get("mini_project_id"))
+        self.assertTrue(project["is_reserving"])
+        self.assertEqual(project["sessions"], [{"date": booked_day, "slot": "A", "state": "planned", "is_reserved": True}])
+        research = next(row for row in rows if row.get("mini_project_id") == self.research["id"])
+        self.assertEqual(research["deadline"], deadline)
+        self.assertEqual(research["reserved_count"], 1)
+
+    def test_a_private_reserved_session_stays_private(self):
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        db.session.commit()
+        self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        day = (today_local() + timedelta(days=6)).isoformat()
+        self.call("book_session", project_id=self.private.id, date=day, slot="C")
+        mini = self.call("get_project", project_id=self.private.id)["project"]["mini_projects"][0]
+        given = self.call("assign_session", date=day, slot="C", mini_project_id=mini["id"])
+        self.assertTrue(given["ok"], given)
+        self.call("get_schedule", start_date=day, end_date=day)
+        self.assertNoSecretLeaked()
+
+
 class BlockOptionsMiniProjectTests(McpTestCase):
     def test_block_options_offers_each_mini_project_with_its_id(self):
         self.public.long_goal = "# Research\n- a\n\n# Ideas\n- b"

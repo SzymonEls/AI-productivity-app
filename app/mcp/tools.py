@@ -45,7 +45,9 @@ from ..projects.groups import group_heading
 from ..projects.mini_projects import (
     booking_step,
     enter_new_plan_mode,
+    is_reserved,
     leave_new_plan_mode,
+    reserved_sessions,
     serialize_mini_projects,
     sync_mini_projects,
 )
@@ -103,7 +105,9 @@ INSTRUCTIONS = (
     "the decisions: propose changes to the plan before making many of them. A project in new "
     "plan mode (is_new_plan_mode) treats every '# ' section of its plan but the last as a "
     "mini-project with its own deadline and sessions; get_project lists them, and a session can "
-    "be booked for one with book_session's mini_project_id."
+    "be booked for one with book_session's mini_project_id. In such a project a session booked "
+    "for no mini-project is a reserved session (is_reserved): a block kept for the project while "
+    "it is open which mini-project gets it; assign_session gives it to one, or reserves it again."
 )
 
 
@@ -246,6 +250,9 @@ def _booking(booking):
     }
     if booking.planned_mini_project_id is not None and mini:
         data["mini_project_id"] = booking.planned_mini_project_id
+    if is_reserved(booking):
+        # New plan mode, booked for no mini-project yet.
+        data["is_reserved"] = True
     return data
 
 
@@ -406,7 +413,8 @@ def list_projects(user, arguments):
     f"of the plan, and a group's member projects. A private project returns {PRIVATE} in place "
     "of the thoughts and the plan. In new plan mode (is_new_plan_mode) it also lists "
     "mini_projects: every '# ' section of the plan but the last, with its deadline, how many "
-    "days it has been open, and its sessions needed and done.",
+    "days it has been open, and its sessions needed and done, and reserved_sessions: the "
+    "sessions still to come booked for no mini-project yet.",
     {"project_id": PROJECT_ID},
     required=("project_id",),
     read_only=True,
@@ -429,6 +437,12 @@ def get_project(user, arguments):
     }
     if project.is_new_plan_mode:
         data["mini_projects"] = _mini_projects(project)
+        # Sessions still to come booked for no mini-project yet: assign_session
+        # gives one to a mini-project.
+        data["reserved_sessions"] = [
+            {"date": entry["date"], "weekday": entry["weekday"], "slot": entry["slot"]}
+            for entry in reserved_sessions(project)
+        ]
     if project.is_group:
         data["members"] = [_brief(member) for member in project.active_members]
     if is_private(project):
@@ -441,6 +455,8 @@ def _planned_session(entry):
     # Planned for one mini-project (new plan mode) rather than the whole project.
     if booking_step(entry):
         data["mini_project_id"] = entry.planned_mini_project_id
+    elif is_reserved(entry):
+        data["is_reserved"] = True
     return data
 
 
@@ -618,6 +634,22 @@ def book_session(user, arguments):
     if arguments.get("mini_project_id") is not None:
         payload["mini_project_id"] = _int(arguments["mini_project_id"], "mini_project_id")
     return _through(project_routes.assign_project_slot, payload)
+
+
+@tool(
+    "assign_session",
+    "New plan mode: give the session in one block (today or later, not yet done or failed) to "
+    "one of its project's mini-projects (mini_project_id from get_project), or with "
+    "mini_project_id null take it back to a reserved session - one kept for the project with "
+    "no mini-project yet. The session stays where it is.",
+    {"date": DATE, "slot": SLOT, "mini_project_id": {"type": ["integer", "null"]}},
+    required=("date", "slot"),
+)
+def assign_session(user, arguments):
+    payload = {"date": _day(arguments, "date").isoformat(), "slot": _slot(arguments), "assign": ""}
+    if arguments.get("mini_project_id") is not None:
+        payload["assign"] = _int(arguments["mini_project_id"], "mini_project_id")
+    return _through(project_routes.set_session_mini_project, payload)
 
 
 @tool(

@@ -21,9 +21,12 @@ from ..integrations.feeds import events_by_date, has_grouped_feeds, has_stale_fe
 from .mini_projects import (
     MAX_SESSIONS as MINI_PROJECT_MAX_SESSIONS,
     archive_offer,
+    RESERVED_STEP,
     booking_step,
+    is_reserved,
     mini_project_of,
     enter_new_plan_mode,
+    reserved_sessions,
     leave_new_plan_mode,
     parse_deadline as parse_mini_project_deadline,
     serialize_mini_projects,
@@ -77,6 +80,7 @@ from .slots import (
     project_statistics,
     schedule_window,
     set_block_done,
+    set_planned_mini_project,
     set_session_done,
     set_session_failed,
     shift_bookings_forward,
@@ -197,8 +201,9 @@ def serialize_slot_card(slot, booking, totals, day):
         "project": project,
         "task": None,
         "is_done": is_done,
-        "plan_heading": booking_step(booking)
-        or (group_heading(project) if project.is_group else first_plan_section_title(project.long_goal)),
+        "plan_heading": _block_heading(booking),
+        # New plan mode: booked for no mini-project yet, drawn dashed.
+        "is_reserved": is_reserved(booking),
         "group_progress": group_progress_label(booking),
         "shows_time": shows_time,
         # The compact format, not "00:45:00": format_duration() stays for the
@@ -207,6 +212,22 @@ def serialize_slot_card(slot, booking, totals, day):
         **_block_deadline(booking, day),
         **_block_warn(booking),
     }
+
+
+def _block_heading(booking):
+    """What a booked block names as its step.
+
+    The mini-project it was booked for; "Reserved session" for one of a project
+    in new plan mode booked for none yet; otherwise the plan's first heading,
+    or a group's members.
+    """
+    project = booking.project
+    step = booking_step(booking)
+    if step:
+        return step
+    if is_reserved(booking):
+        return RESERVED_STEP
+    return group_heading(project) if project.is_group else first_plan_section_title(project.long_goal)
 
 
 def _minutes_label(minutes, zero=""):
@@ -496,18 +517,8 @@ def _serialize_schedule_day(day, booked, today, notes=(), events=(), tasks=(), d
             "slot": slot,
             "project": booked[slot].project if booked[slot] else None,
             "task": in_blocks.get(slot),
-            "plan_heading": (
-                (
-                    booking_step(booked[slot])
-                    or (
-                        group_heading(booked[slot].project)
-                        if booked[slot].project.is_group
-                        else first_plan_section_title(booked[slot].project.long_goal)
-                    )
-                )
-                if booked[slot]
-                else ""
-            ),
+            "plan_heading": _block_heading(booked[slot]) if booked[slot] else "",
+            "is_reserved": is_reserved(booked[slot]),
             "group_progress": group_progress_label(booked[slot]),
             "is_done": bool(booked[slot].is_done) if booked[slot] else False,
             # C is the spare slot; it stays visibly secondary once it is filled.
@@ -792,41 +803,117 @@ def _waiting_diagram(user_id):
 @projects_bp.route("/<int:project_id>/schedule-window")
 @login_required
 def project_schedule_window(project_id):
-    """Planner grid for one project: the next seven days and their slots."""
+    """The planner's calendar for one project: a run of days and their slots.
+
+    ``start`` and ``days`` pick the run - the dialog asks for the weeks of the
+    month on screen; without them it is the next fortnight.
+    """
 
     project = _get_user_project_or_404(project_id)
     return jsonify(
         {
             "ok": True,
             "project": {"id": project.id, "title": project.title},
-            **_schedule_window_payload(project.id, _coerce_int(request.args.get("mini_project_id"))),
+            **_schedule_window_payload(
+                project.id,
+                _coerce_int(request.args.get("mini_project_id")),
+                request.args.get("start"),
+                request.args.get("days"),
+            ),
         }
     )
 
 
-def _schedule_window_payload(project_id, mini_project_id=None):
-    """The planner grid plus the one line saying where the project already is.
+# The planner's calendar shows six weeks at most at a time, and no further back
+# than that from today: the past is there to read, not to plan.
+PLANNER_MAX_DAYS = 42
+
+
+def _window_range(start, days):
+    """The planner's ``start``/``days`` as a day and a count, within bounds."""
+
+    today = today_local()
+    first_day = parse_slot_date(start) if start else None
+    count = _coerce_int(days) if days not in (None, "") else None
+    if first_day is None:
+        first_day = today
+    first_day = max(first_day, today - timedelta(days=PLANNER_MAX_DAYS))
+    count = min(max(count or 14, 1), PLANNER_MAX_DAYS)
+    return first_day, count
+
+
+def _schedule_window_payload(project_id, mini_project_id=None, start=None, days=None):
+    """The planner's calendar plus what it says about the project around it.
 
     The deadline and the title ride along for the question the dialog asks
-    before booking a day past it. Planning for a mini-project, they are the
-    mini-project's: its title after the project's, and its own deadline.
+    before booking a day past it, and for the deadline marked in the calendar.
+    Planning for a mini-project, they are the mini-project's: its title after
+    the project's, and its own deadline. ``sessions`` are the ones the dialog
+    lists - the project's from today on, or all of the mini-project's - and in
+    new plan mode ``reserved`` are the project's sessions booked for no
+    mini-project yet, which a mini-project can be given.
     """
 
     project = Project.query.filter_by(id=project_id, user_id=current_user.id).first()
+    first_day, count = _window_range(start, days)
+    today = today_local()
+    upcoming = upcoming_bookings(current_user.id, project_id)
     payload = {
-        "days": schedule_window(current_user.id, project_id),
+        "days": schedule_window(current_user.id, project_id, count, first_day),
+        "window_start": first_day.isoformat(),
+        "window_days": count,
+        "today": today.isoformat(),
         "note": booking_note(current_user.id, project_id),
+        "project_id": project_id,
+        "project_name": project.title if project else "",
         "project_title": project.title if project else "",
+        "is_private": bool(project and project.is_private),
+        "deadline": project.session_deadline.isoformat() if project and project.session_deadline else None,
         "deadline_label": project_deadline_label(project),
+        "is_new_plan_mode": bool(project and project.is_new_plan_mode and not project.is_group),
+        "sessions": [_planner_session(booking, today) for booking in upcoming],
+        "reserved": [],
+        "mini_projects": [],
     }
-    mini = mini_project_of(project, mini_project_id) if project else None
+    if project is None:
+        return payload
+    if payload["is_new_plan_mode"]:
+        sync_mini_projects(project)
+        payload["reserved"] = reserved_sessions(project, today)
+        payload["mini_projects"] = [{"id": row.id, "title": row.title} for row in project.mini_projects]
+    mini = mini_project_of(project, mini_project_id)
     if mini is not None:
+        entry = next(row for row in serialize_mini_projects(project, today) if row["id"] == mini.id)
         payload["project_title"] = f"{project.title} · {mini.title}"
         payload["mini_project_id"] = mini.id
+        payload["mini_title"] = mini.title
+        payload["deadline"] = mini.deadline.isoformat() if mini.deadline else None
         payload["deadline_label"] = mini.deadline.strftime("%d.%m") if mini.deadline else ""
+        payload["sessions"] = entry["sessions"]
+        payload["summary"] = {
+            "done": entry["sessions_done"],
+            "planned": entry["sessions_planned"],
+            "needed": entry["sessions_needed"],
+        }
         for day in payload["days"]:
-            day["after_deadline"] = bool(mini.deadline) and day["date"] > mini.deadline.isoformat()
+            day["after_deadline"] = not day["is_past"] and bool(mini.deadline) and day["date"] > mini.deadline.isoformat()
+            day["is_deadline"] = bool(mini.deadline) and day["date"] == mini.deadline.isoformat()
     return payload
+
+
+def _planner_session(booking, today):
+    """One of the project's sessions as the planner lists it."""
+
+    return {
+        "date": booking.slot_date.isoformat(),
+        "weekday": booking.slot_date.strftime("%a"),
+        "slot": booking.slot,
+        "state": "done" if booking.is_done else "failed" if booking.is_failed else "planned",
+        "is_today": booking.slot_date == today,
+        "is_reserved": is_reserved(booking),
+        "mini_project_id": booking.planned_mini_project_id,
+        "mini_title": booking_step(booking) or "",
+    }
 
 
 # What a tag looks like is defined once, in markdown_utils, next to the code that
@@ -1120,7 +1207,9 @@ def assign_project_slot():
             "ok": True,
             "message": message,
             "warning": warning,
-            **_schedule_window_payload(project_id, mini_project_id),
+            **_schedule_window_payload(
+                project_id, mini_project_id, payload.get("window_start"), payload.get("window_days")
+            ),
         }
     )
 
@@ -1177,7 +1266,54 @@ def clear_project_slot():
 
     response = {"ok": True, "message": message}
     if project_id is not None:
-        response.update(_schedule_window_payload(project_id, _coerce_int(payload.get("mini_project_id"))))
+        response.update(
+            _schedule_window_payload(
+                project_id,
+                _coerce_int(payload.get("mini_project_id")),
+                payload.get("window_start"),
+                payload.get("window_days"),
+            )
+        )
+    return jsonify(response)
+
+
+@projects_bp.route("/schedule/session-mini-project", methods=["POST"])
+@login_required
+def set_session_mini_project():
+    """New plan mode: give the session in a block to a mini-project, or reserve it again.
+
+    ``assign`` is the mini-project to give it to; empty takes it back to a
+    reserved session. With ``project_id`` the answer carries the planner's
+    calendar again (for ``mini_project_id``, the mini-project it is about).
+    """
+
+    payload = request.get_json(silent=True) or request.form
+    slot = (payload.get("slot") or "").strip().upper()
+    day = parse_slot_date(payload.get("date"))
+    if day is None:
+        return jsonify({"ok": False, "message": "Pick a day."}), 400
+
+    ok, message = set_planned_mini_project(current_user.id, day, slot, _coerce_int(payload.get("assign")))
+    if not ok:
+        return jsonify({"ok": False, "message": message}), 409
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"ok": False, "message": "Failed to update the session."}), 500
+
+    response = {"ok": True, "message": message}
+    project_id = _coerce_int(payload.get("project_id"))
+    if project_id is not None:
+        response.update(
+            _schedule_window_payload(
+                project_id,
+                _coerce_int(payload.get("mini_project_id")),
+                payload.get("window_start"),
+                payload.get("window_days"),
+            )
+        )
     return jsonify(response)
 
 

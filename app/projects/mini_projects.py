@@ -19,6 +19,13 @@ all the sessions it needs planned, ticking it offers archiving the mini-project
 (``archive_offer``): its section goes to the plan's archive, and a section
 restored from there comes back at the top of the plan.
 
+A session booked for the whole project, with no mini-project, is a *reserved*
+session (``is_reserved``): a block kept for the project while it is still open
+which mini-project gets it. The pages draw it with a dashed line, and planning a
+mini-project offers the project's reserved sessions to be given to it
+(``set_planned_mini_project`` in slots.py). It is not a new kind of booking:
+only the absence of ``planned_mini_project_id`` in new plan mode.
+
 Switching the mode off (``leave_new_plan_mode``) keeps the plan text and the
 bookings, hands the nearest deadline still to come to the project, and drops the
 rest of what the mini-projects knew.
@@ -222,6 +229,7 @@ def serialize_mini_projects(project, today=None):
     today = today or _today()
     counts = credited_counts(project)
     sessions = _sessions_by_mini_project(project)
+    reserved = len(reserved_sessions(project, today))
     entries = []
     for row in project.mini_projects:
         entries_for_row = [_session_entry(booking, today) for booking in sessions.get(row.id, [])]
@@ -249,6 +257,9 @@ def serialize_mini_projects(project, today=None):
                 # first: the strip's chip names the next one, its calendar all.
                 "sessions": entries_for_row,
                 "planned_count": upcoming,
+                # The project's reserved sessions from today on, which any of
+                # its mini-projects can take: the same number on every strip.
+                "reserved_count": reserved,
             }
         )
     return entries
@@ -318,6 +329,43 @@ def _session_entry(booking, today):
         # Booked for the whole project and counted here once done.
         "is_planned_here": booking.planned_mini_project_id is not None,
     }
+
+
+def is_reserved(booking):
+    """A session of a project in new plan mode booked for no mini-project yet."""
+    project = booking.project if booking is not None else None
+    return bool(
+        project is not None
+        and project.is_new_plan_mode
+        and not project.is_group
+        and booking.planned_mini_project_id is None
+    )
+
+
+def reserved_sessions(project, today=None):
+    """The project's reserved sessions still to come, earliest first.
+
+    From today on and neither done nor failed: those are the ones a
+    mini-project can still be given. Empty outside new plan mode.
+    """
+    if not project.is_new_plan_mode or project.is_group:
+        return []
+    today = today or _today()
+    bookings = (
+        ProjectDaySlot.query.filter(
+            ProjectDaySlot.project_id == project.id,
+            ProjectDaySlot.planned_mini_project_id.is_(None),
+            ProjectDaySlot.slot_date >= today,
+            ProjectDaySlot.is_done.is_(False),
+            ProjectDaySlot.is_failed.is_(False),
+        )
+        .order_by(ProjectDaySlot.slot_date.asc(), ProjectDaySlot.slot.asc())
+        .all()
+    )
+    return [_session_entry(booking, today) for booking in bookings]
+
+
+RESERVED_STEP = "Reserved session"
 
 
 def booking_step(booking):
