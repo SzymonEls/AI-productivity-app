@@ -20,6 +20,7 @@ from ..time_tracking.service import (
 from ..integrations.feeds import events_by_date, has_grouped_feeds, has_stale_feeds
 from .mini_projects import (
     MAX_SESSIONS as MINI_PROJECT_MAX_SESSIONS,
+    archive_offer,
     booking_step,
     mini_project_of,
     enter_new_plan_mode,
@@ -1013,7 +1014,10 @@ def toggle_session_done(project_id):
         db.session.rollback()
         return jsonify({"ok": False, "message": "Failed to update the session."}), 500
 
-    return jsonify({"ok": True, "message": message, "is_done": is_done})
+    booking = ProjectDaySlot.query.filter_by(
+        user_id=current_user.id, project_id=project.id, slot_date=today_local()
+    ).first()
+    return jsonify({"ok": True, "message": message, "is_done": is_done, "archive_offer": archive_offer(booking)})
 
 
 @projects_bp.route("/<int:project_id>/session-failed", methods=["POST"])
@@ -1082,7 +1086,8 @@ def toggle_block_session_done():
         db.session.rollback()
         return jsonify({"ok": False, "message": "Failed to update the session."}), 500
 
-    return jsonify({"ok": True, "message": message, "is_done": is_done})
+    booking = ProjectDaySlot.query.filter_by(user_id=current_user.id, slot_date=day, slot=slot).first()
+    return jsonify({"ok": True, "message": message, "is_done": is_done, "archive_offer": archive_offer(booking)})
 
 
 @projects_bp.route("/schedule/assign", methods=["POST"])
@@ -2032,7 +2037,17 @@ def apply_mini_project_changes(mini_project, values):
 @login_required
 def archive_project_section(project_id):
     project = _get_user_project_or_404(project_id)
-    section_index = _coerce_int(request.form.get("section_index"))
+    payload = request.get_json(silent=True) or request.form
+    section_index = _coerce_int(payload.get("section_index"))
+    mini_project_id = _coerce_int(payload.get("mini_project_id"))
+    if mini_project_id is not None:
+        # A mini-project is archived by its id - the offer after its last
+        # session - and its section is the one at its position.
+        sync_mini_projects(project)
+        mini_project = mini_project_of(project, mini_project_id)
+        if mini_project is None:
+            return jsonify({"ok": False, "message": "That mini-project is no longer in the plan."}), 404
+        section_index = mini_project.position
     if section_index is None:
         return jsonify({"ok": False, "message": "No sections were selected to archive."}), 400
 
@@ -2076,7 +2091,8 @@ def archive_project_section(project_id):
 @login_required
 def restore_project_section(project_id):
     project = _get_user_project_or_404(project_id)
-    section_index = _coerce_int(request.form.get("section_index"))
+    payload = request.get_json(silent=True) or request.form
+    section_index = _coerce_int(payload.get("section_index"))
     if section_index is None:
         return jsonify({"ok": False, "message": "No sections were selected to restore."}), 400
 
@@ -2090,7 +2106,7 @@ def restore_project_section(project_id):
         return jsonify({"ok": False, "message": str(error)}), 400
 
     project.archived_long_goal = archived_plan
-    project.long_goal = _append_markdown_section(project.long_goal or "", restored_section)
+    project.long_goal = _prepend_markdown_section(project.long_goal or "", restored_section)
     sync_mini_projects(project)
 
     try:
@@ -2472,6 +2488,26 @@ def _append_markdown_section(markdown, section):
     if not current:
         return section
     return f"{current}\n\n{section}"
+
+
+def _prepend_markdown_section(markdown, section):
+    """Put a section back at the top of the plan: before its first "# " section.
+
+    Text above the first heading stays above it. In new plan mode the last
+    section is the plain list, so a section restored to the end would become
+    that list - at the top it is a mini-project again, and the first one.
+    """
+    current = (markdown or "").strip()
+    section = (section or "").strip()
+    if not current:
+        return section
+    ranges = _top_level_markdown_section_ranges(current)
+    if not ranges:
+        return f"{current}\n\n{section}"
+    start = ranges[0][0]
+    before = current[:start].rstrip()
+    after = current[start:].lstrip()
+    return "\n\n".join(part for part in (before, section, after) if part)
 
 
 def _form_bool(name, default=False):
