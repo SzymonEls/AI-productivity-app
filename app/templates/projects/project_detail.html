@@ -407,9 +407,11 @@
                         {% if upcoming_sessions %}
                             <ul class="planned-sessions-list list-unstyled mb-0">
                                 {% for booking in upcoming_sessions %}
-                                    <li class="planned-session{% if booking.slot_date == today %} is-today{% endif %}">
+                                    {# New plan mode: booked for no mini-project yet is a reserved session, dashed. #}
+                                    {% set reserved = project.is_new_plan_mode and not project.is_group and not booking.planned_mini_project and not booking.is_done and not booking.is_failed %}
+                                    <li class="planned-session{% if booking.slot_date == today %} is-today{% endif %}{% if reserved %} is-reserved{% endif %}">
                                         <span class="planned-session-date">{{ booking.slot_date.strftime('%d.%m.%Y') }} <span class="planned-session-weekday">{{ booking.slot_date.strftime('%a') }}</span></span>
-                                        <span class="planned-session-slot">Block {{ booking.slot }}{% if project.is_new_plan_mode and booking.planned_mini_project %} · <span class="planned-session-mini{% if project.is_private %} private-plan-heading{% endif %}">{{ booking.planned_mini_project.title }}</span>{% endif %}</span>
+                                        <span class="planned-session-slot">Block {{ booking.slot }}{% if project.is_new_plan_mode and booking.planned_mini_project %} · <span class="planned-session-mini{% if project.is_private %} private-plan-heading{% endif %}">{{ booking.planned_mini_project.title }}</span>{% elif reserved %} · <span class="planned-session-reserved">Reserved</span>{% endif %}</span>
                                     </li>
                                 {% endfor %}
                             </ul>
@@ -686,39 +688,6 @@
     </div>
 </div>
 
-{# New plan mode: one mini-project's sessions, as a month and as a list.
-   Filled by mini-project-calendar.js from what the plan's strip already has. #}
-<div class="modal fade" id="miniProjectSessionsModal" tabindex="-1" aria-hidden="true" aria-labelledby="miniProjectSessionsTitle">
-    <div class="modal-dialog modal-dialog-centered modal-sm mini-cal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <div>
-                    <h2 class="modal-title h6 mb-0" id="miniProjectSessionsTitle" data-mini-calendar-title></h2>
-                    <p class="small text-muted mb-0" data-mini-calendar-summary></p>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mini-cal-nav">
-                    <button type="button" class="btn btn-sm btn-link" data-mini-calendar-prev aria-label="Previous month"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
-                    <span class="mini-cal-month" data-mini-calendar-month></span>
-                    <button type="button" class="btn btn-sm btn-link" data-mini-calendar-next aria-label="Next month"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-                </div>
-                <div class="mini-cal-grid" data-mini-calendar-grid></div>
-                <div class="mini-cal-legend">
-                    <span><i class="mini-cal-key is-planned"></i>Planned</span>
-                    <span><i class="mini-cal-key is-done"></i>Done</span>
-                    <span><i class="mini-cal-key is-deadline"></i>Deadline</span>
-                </div>
-                <ul class="mini-cal-list list-unstyled mb-0" data-mini-calendar-list></ul>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-primary btn-sm" data-plan-session data-mini-calendar-plan><i class="fa-regular fa-calendar-plus me-1" aria-hidden="true"></i>Plan a session</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <div class="modal fade" id="projectSettingsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -836,7 +805,6 @@
 <script src="{{ url_for('static', filename='js/plan-block-editor.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mini-project-archive-offer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/day-planner.js') }}"></script>
-<script src="{{ url_for('static', filename='js/mini-project-calendar.js') }}"></script>
 <script src="{{ url_for('static', filename='js/project-statistics.js') }}"></script>
 <script src="{{ url_for('static', filename='js/waiting-for.js') }}"></script>
 <script>
@@ -2255,10 +2223,8 @@
                 // New plan mode: the strips under the sections' headings.
                 miniProjects: miniProjectsData,
                 onMiniProjectChange: saveMiniProject,
-                onMiniProjectSessions: (mini) => window.MiniProjectCalendar?.open(mini, {
-                    id: {{ project.id }},
-                    title: {{ project.title | tojson }},
-                }),
+                // The session picker, planning for that mini-project.
+                onMiniProjectSessions: (mini) => window.SessionPlanner?.open({{ project.id }}, {{ project.title | tojson }}, mini.id),
             });
             renderPlanStatus("saved");
         };

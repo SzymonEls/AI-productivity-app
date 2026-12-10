@@ -120,7 +120,7 @@
         <section class="day-slots-main">
             {% for card in slot_cards %}
                 {% set is_optional = card.slot not in timed_slots %}
-                <article class="slot-card slot-card-linked{% if is_optional %} slot-card-optional{% endif %}{% if not card.project and not card.task %} slot-card-empty{% endif %}{% if card.task %} slot-card-task{% if card.task.is_done %} slot-card-done{% endif %}{% endif %}{% if card.is_done %} slot-card-done{% endif %}{% if card.is_failed %} slot-card-failed{% endif %}{% if card.project and card.warn_level %} slot-card-warned{% endif %}"
+                <article class="slot-card slot-card-linked{% if is_optional %} slot-card-optional{% endif %}{% if not card.project and not card.task %} slot-card-empty{% endif %}{% if card.task %} slot-card-task{% if card.task.is_done %} slot-card-done{% endif %}{% endif %}{% if card.is_done %} slot-card-done{% endif %}{% if card.is_failed %} slot-card-failed{% endif %}{% if card.is_reserved and not card.is_done and not card.is_failed %} slot-card-reserved{% endif %}{% if card.project and card.warn_level %} slot-card-warned{% endif %}"
                     data-slot-card
                     data-date="{{ today.isoformat() }}"
                     data-slot="{{ card.slot }}"
@@ -257,7 +257,7 @@
                             <li class="unplanned-item unplanned-item-mini">
                                 <div class="unplanned-item-text">
                                     <a href="{{ url_for('projects.project_detail', project_id=entry.project.id) }}">{{ entry.project.title }} <span class="unplanned-mini-title{% if entry.project.is_private %} private-plan-heading{% endif %}">› {{ mini.title }}</span></a>
-                                    <span class="text-muted small">{{ entry.missing }} more to plan · {{ mini.sessions_done }} done / {{ mini.sessions_planned }} planned / {{ mini.sessions_needed }} needed</span>
+                                    <span class="text-muted small">{{ entry.missing }} more to plan · {{ mini.sessions_done }} done / {{ mini.sessions_planned }} planned / {{ mini.sessions_needed }} needed{% if mini.reserved_count %} · <span class="unplanned-reserved">{{ mini.reserved_count }} reserved to assign</span>{% endif %}</span>
                                 </div>
                                 <button
                                     type="button"

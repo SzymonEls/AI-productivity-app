@@ -4002,107 +4002,6 @@ button.picker-row:hover {
     gap: 0.5rem;
 }
 
-.planner-day {
-    display: grid;
-    grid-template-columns: 8rem minmax(0, 1fr);
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 0.65rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-}
-
-.planner-day-today {
-    border-color: var(--primary);
-}
-
-.planner-day-label {
-    font-size: 0.875rem;
-    font-weight: 500;
-}
-
-/* Past the project's session deadline: still bookable, only marked late. */
-.planner-day-late .planner-day-label {
-    color: var(--danger);
-}
-
-.planner-day-slots {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.4rem;
-}
-
-.planner-slot {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-height: 2rem;
-    padding: 0.2rem 0.45rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    font-size: 0.85rem;
-}
-
-.planner-slot-letter {
-    color: var(--muted-foreground);
-    font-weight: 700;
-    font-size: 0.75rem;
-}
-
-.planner-slot-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted-foreground);
-}
-
-/* The dialog uses the home page's colour language, so a glance says whether a
-   block is free (dashed grey), booked (amber), spare (grey) or finished (green). */
-.planner-slot-free {
-    border-style: dashed;
-}
-
-.planner-slot-taken {
-    --slot-card-accent: var(--slot-accent);
-    border-color: color-mix(in srgb, var(--slot-card-accent) 38%, var(--border));
-    border-left: 3px solid var(--slot-card-accent);
-    background: color-mix(in srgb, var(--slot-card-accent) 10%, var(--surface));
-}
-
-/* Same specificity as the rule above, so these have to stay after it. */
-.planner-slot-taken.planner-slot-optional {
-    --slot-card-accent: var(--slot-optional-accent);
-}
-
-.planner-slot-taken.planner-slot-done {
-    --slot-card-accent: var(--success);
-}
-
-.planner-slot-taken .planner-slot-letter {
-    color: var(--slot-card-accent);
-}
-
-.planner-slot-taken .planner-slot-name {
-    color: var(--foreground);
-}
-
-/* The project the dialog is about, marked without changing its status colour. */
-.planner-slot-mine {
-    box-shadow: inset 0 0 0 1px var(--slot-card-accent);
-}
-
-.planner-slot-mine .planner-slot-name {
-    font-weight: 600;
-}
-
-.planner-slot-blocked {
-    border-style: dashed;
-    opacity: 0.65;
-}
-
 .planner-slot-remove {
     flex: 0 0 auto;
     width: 1.3rem;
@@ -4120,11 +4019,6 @@ button.picker-row:hover {
 .planner-slot-remove:focus-visible {
     background: color-mix(in srgb, var(--danger) 14%, var(--surface));
     color: var(--danger);
-}
-
-.planner-take {
-    padding: 0.05rem 0.5rem;
-    font-size: 0.75rem;
 }
 
 /* Why the free blocks below cannot be taken - one line for the whole grid. */
@@ -4171,10 +4065,6 @@ button.picker-row:hover {
     .slot-card-side:not(:empty) {
         grid-column: 1 / -1;
         justify-content: flex-end;
-    }
-
-    .planner-day {
-        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -4961,54 +4851,273 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 
 .mini-project-planned.is-today { border-color: color-mix(in srgb, var(--project-section-accent, var(--primary)) 60%, var(--border)); font-weight: 600; }
 
-/* The mini-project's sessions window: a small month, Monday first. */
-.mini-cal-dialog { max-width: 340px; }
-.mini-cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem; }
-.mini-cal-month { font-weight: 600; font-size: 0.9rem; }
-.mini-cal-grid {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 3px;
-    font-variant-numeric: tabular-nums;
-}
-.mini-cal-weekday { text-align: center; font-size: 0.7rem; color: var(--muted-foreground); padding-bottom: 2px; }
-.mini-cal-day {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    aspect-ratio: 1;
-    border-radius: 8px;
-    font-size: 0.8rem;
-    line-height: 1;
-    border: 1px solid transparent;
-}
-.mini-cal-day.is-past { color: var(--muted-foreground); }
-.mini-cal-day.is-today { border-color: var(--primary); font-weight: 700; }
-.mini-cal-day.is-deadline { box-shadow: inset 0 0 0 2px #ef4444; }
-.mini-cal-slot { font-size: 0.6rem; font-weight: 700; margin-top: 2px; }
-.mini-cal-day.is-planned { background: color-mix(in srgb, #f59e0b 28%, var(--surface)); color: var(--foreground); }
-.mini-cal-day.is-done { background: color-mix(in srgb, #16a34a 30%, var(--surface)); color: var(--foreground); }
-.mini-cal-day.is-failed { background: color-mix(in srgb, #ef4444 25%, var(--surface)); }
-.mini-cal-day.is-missed { background: color-mix(in srgb, var(--muted-foreground) 18%, var(--surface)); }
-.mini-cal-legend { display: flex; gap: 0.8rem; justify-content: center; margin: 0.6rem 0 0.5rem; font-size: 0.72rem; color: var(--muted-foreground); }
-.mini-cal-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
-.mini-cal-key { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px; }
-.mini-cal-key.is-planned { background: color-mix(in srgb, #f59e0b 45%, var(--surface)); }
-.mini-cal-key.is-done { background: color-mix(in srgb, #16a34a 50%, var(--surface)); }
-.mini-cal-key.is-deadline { box-shadow: inset 0 0 0 2px #ef4444; }
-.mini-cal-list { border-top: 1px solid var(--border); padding-top: 0.4rem; font-size: 0.82rem; max-height: 11rem; overflow-y: auto; }
-.mini-cal-row { display: grid; grid-template-columns: 1fr auto auto; gap: 0.6rem; padding: 0.25rem 0; }
-.mini-cal-row + .mini-cal-row { border-top: 1px solid var(--border); }
-.mini-cal-row.is-today .mini-cal-row-date { font-weight: 600; }
-.mini-cal-row-slot, .mini-cal-row-state, .mini-cal-empty { color: var(--muted-foreground); }
-.mini-cal-row.is-done .mini-cal-row-state { color: #16a34a; }
-.mini-cal-row.is-planned .mini-cal-row-state { color: #d97706; }
-
 /* The block picker: a mini-project's row, under its project. */
 .picker-row-mini .picker-row-title { font-weight: 500; }
 .picker-row-mini-title { color: var(--muted-foreground); font-weight: 600; }
 
 /* Not scheduled: a mini-project short of planned sessions, under its project's name. */
 .unplanned-mini-title { color: var(--muted-foreground); font-weight: 600; }
+
+/* The session picker (day-planner.js) ------------------------------------ *
+   A month of days, each with its three blocks as three short bars in the home
+   page's colours - amber planned, green done, red failed, grey taken by
+   something else, dashed while free - the deadline in the schedule's purple,
+   and the chosen day's blocks beside it. A reserved session (new plan mode,
+   booked for no mini-project yet) is the amber outline without the fill. */
+.planner-dialog-calendar { width: min(54rem, 100%); }
+.planner-header { align-items: flex-start; }
+.planner-heading { display: grid; gap: 0.4rem; min-width: 0; }
+.planner-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.planner-chips:empty { display: none; }
+.planner-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.planner-chip.is-deadline { border-color: color-mix(in srgb, var(--deadline-mark) 45%, var(--border)); color: var(--deadline-mark); background: color-mix(in srgb, var(--deadline-mark) 8%, var(--surface)); }
+.planner-chip.is-deadline.is-over { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+.planner-chip.is-count.is-short { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); }
+.planner-chip.is-next { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, var(--border)); }
+.planner-chip.is-unplanned { color: var(--warning); }
+.planner-chip.is-reserved { border-style: dashed; border-color: var(--slot-accent); color: var(--foreground); }
+
+.planner-body {
+    display: grid;
+    grid-template-columns: minmax(0, 23rem) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+.planner-body[hidden] { display: none; }
+.planner-grid[hidden] { display: none; }
+
+.planner-cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem; }
+.planner-cal-nav .icon-button { font-size: 1.3rem; line-height: 1; width: 2rem; height: 2rem; }
+.planner-cal-nav .icon-button:disabled { opacity: 0.3; }
+.planner-cal-month { font-weight: 600; font-size: 0.95rem; }
+.planner-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.planner-cal-weekday { text-align: center; font-size: 0.7rem; color: var(--muted-foreground); padding-bottom: 2px; }
+.planner-cal-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3px;
+    aspect-ratio: 1 / 1.02;
+    padding: 4px 4px 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: 0.78rem;
+    line-height: 1;
+    text-align: left;
+    transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.planner-cal-day:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.planner-cal-number { font-weight: 600; padding: 1px 2px; }
+.planner-cal-day.is-outside { opacity: 0.4; }
+.planner-cal-day.is-past { background: var(--surface-2); color: var(--muted-foreground); }
+.planner-cal-day.is-full .planner-cal-number { color: var(--muted-foreground); font-weight: 500; }
+.planner-cal-day.is-today .planner-cal-number {
+    align-self: flex-start;
+    min-width: 1.25rem;
+    padding: 2px 3px;
+    border-radius: var(--radius-pill);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    text-align: center;
+}
+.planner-cal-day.is-late,
+.planner-cal-day.is-lost { background: color-mix(in srgb, var(--foreground) 9%, var(--surface)); }
+.planner-cal-day.is-deadline { border-color: var(--deadline-mark); box-shadow: inset 0 0 0 1px var(--deadline-mark); }
+.planner-cal-flag {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: grid;
+    place-items: center;
+    width: 0.95rem;
+    height: 0.95rem;
+    border-radius: 4px;
+    background: var(--deadline-mark);
+    color: var(--deadline-mark-foreground);
+    font-size: 0.55rem;
+    font-weight: 700;
+}
+.planner-cal-day.has-session.is-planned { background: color-mix(in srgb, var(--slot-accent) 16%, var(--surface)); }
+.planner-cal-day.has-session.is-done { background: color-mix(in srgb, var(--success) 16%, var(--surface)); }
+.planner-cal-day.has-session.is-failed { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); }
+.planner-cal-day.has-session.is-reserved { border-style: dashed; border-color: var(--slot-accent); }
+.planner-cal-day.is-selected,
+.planner-cal-day.is-selected:hover { border-color: var(--primary); box-shadow: 0 0 0 2px var(--ring); }
+
+.planner-cal-blocks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.planner-cal-block { height: 6px; border-radius: 2px; box-sizing: border-box; }
+.planner-cal-block.is-free { border: 1px dashed var(--border-strong); }
+.planner-cal-block.is-closed { background: var(--surface-2); }
+.planner-cal-block.is-taken { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
+.planner-cal-block.is-planned { background: var(--slot-accent); }
+.planner-cal-block.is-done { background: var(--success); }
+.planner-cal-block.is-failed { background: var(--danger); }
+.planner-cal-block.is-missed { background: repeating-linear-gradient(135deg, var(--muted-foreground) 0 2px, transparent 2px 4px); }
+.planner-cal-block.is-reserved { border: 1.5px dashed var(--slot-accent); }
+
+.planner-cal-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; margin-top: 0.6rem; font-size: 0.72rem; color: var(--muted-foreground); }
+.planner-legend-item { display: inline-flex; align-items: center; gap: 0.3rem; }
+.planner-legend-key { display: inline-block; width: 0.9rem; height: 0.45rem; border-radius: 2px; box-sizing: border-box; }
+.planner-legend-key.is-planned { background: var(--slot-accent); }
+.planner-legend-key.is-done { background: var(--success); }
+.planner-legend-key.is-reserved { border: 1.5px dashed var(--slot-accent); }
+.planner-legend-key.is-late { width: 0.7rem; height: 0.7rem; background: color-mix(in srgb, var(--foreground) 12%, var(--surface)); }
+.planner-legend-key.is-taken { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
+.planner-legend-key.is-free { border: 1px dashed var(--border-strong); }
+.planner-legend-key.is-deadline { width: 0.7rem; height: 0.7rem; background: var(--deadline-mark); }
+
+.planner-side { display: grid; gap: 1rem; min-width: 0; }
+.planner-dayview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; }
+.planner-tag {
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--muted-foreground);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+.planner-tag.is-today { background: var(--primary-soft); color: var(--primary); }
+.planner-tag.is-deadline { background: var(--deadline-mark); color: var(--deadline-mark-foreground); }
+.planner-tag.is-late { background: color-mix(in srgb, var(--foreground) 10%, var(--surface)); color: var(--muted-foreground); }
+
+.planner-blocks { display: grid; gap: 0.4rem; }
+.planner-block {
+    --block-accent: var(--border-strong);
+    display: grid;
+    grid-template-columns: 1.4rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 2.6rem;
+    padding: 0.35rem 0.5rem 0.35rem 0.6rem;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--block-accent);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-size: 0.85rem;
+}
+.planner-block-letter { font-weight: 700; font-size: 0.8rem; color: var(--block-accent); }
+.planner-block-body { display: grid; min-width: 0; }
+.planner-block-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-block-name.is-muted { color: var(--muted-foreground); }
+.planner-block-meta { font-size: 0.72rem; color: var(--muted-foreground); }
+.planner-block-actions { display: inline-flex; align-items: center; gap: 0.3rem; }
+.planner-block.is-free { border-style: dashed; border-left-style: dashed; background: var(--surface-2); }
+.planner-block.is-closed { background: var(--surface-2); opacity: 0.7; }
+.planner-block.is-booked { --block-accent: var(--slot-optional-accent); background: var(--surface-2); }
+.planner-block.is-task { --block-accent: var(--slot-optional-accent); }
+.planner-block.is-mine { background: color-mix(in srgb, var(--block-accent) 10%, var(--surface)); }
+.planner-block.is-mine .planner-block-name { font-weight: 600; }
+.planner-block.is-planned { --block-accent: var(--slot-accent); }
+.planner-block.is-done { --block-accent: var(--success); }
+.planner-block.is-failed { --block-accent: var(--danger); }
+.planner-block.is-reserved {
+    --block-accent: var(--slot-accent);
+    border: 1.5px dashed var(--slot-accent);
+    background: var(--surface);
+}
+.planner-action { padding: 0.1rem 0.55rem; font-size: 0.75rem; white-space: nowrap; }
+.planner-assign { width: auto; max-width: 11rem; padding-top: 0.15rem; padding-bottom: 0.15rem; font-size: 0.75rem; }
+
+.planner-list-title { margin: 0 0 0.35rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
+.planner-list[hidden] { display: none; }
+.planner-list-empty { margin: 0; font-size: 0.82rem; color: var(--muted-foreground); }
+.planner-list ul { display: grid; gap: 0.25rem; max-height: 12rem; overflow-y: auto; }
+.planner-session { display: flex; align-items: center; gap: 0.4rem; }
+.planner-session-jump {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: 0.82rem;
+    text-align: left;
+}
+.planner-session-jump:hover { background: var(--surface-hover); }
+.planner-session.is-selected .planner-session-jump { border-color: var(--primary); }
+.planner-session-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--slot-accent); box-sizing: border-box; }
+.planner-session-date { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+.planner-session-meta { justify-self: end; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
+.planner-session.is-today .planner-session-date { font-weight: 700; }
+.planner-session.is-done .planner-session-dot { background: var(--success); }
+.planner-session.is-done .planner-session-meta { color: var(--success); }
+.planner-session.is-failed .planner-session-dot { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
+.planner-session.is-missed .planner-session-dot { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
+.planner-session.is-reserved .planner-session-jump { border: 1.5px dashed var(--slot-accent); }
+.planner-session.is-reserved .planner-session-dot { background: transparent; border: 1.5px dashed var(--slot-accent); }
+
+@media (max-width: 767.98px) {
+    .planner-body { grid-template-columns: minmax(0, 1fr); }
+    .planner-cal-day { aspect-ratio: auto; min-height: 2.9rem; }
+}
+
+/* The projects for one empty block: each row's fortnight on its right. */
+.picker-row { justify-content: space-between; }
+.picker-row-text { flex: 1 1 auto; }
+.picker-strip { display: grid; grid-template-columns: repeat(14, 0.62rem); gap: 2px; flex: 0 0 auto; }
+.picker-strip-day { height: 0.62rem; border-radius: 2px; background: var(--surface-2); box-sizing: border-box; border: 1px solid var(--border); }
+.picker-strip-day.is-monday { margin-left: 3px; }
+.picker-strip-day.is-late { background: color-mix(in srgb, var(--foreground) 14%, var(--surface)); }
+.picker-strip-day.is-planned { background: var(--slot-accent); border-color: var(--slot-accent); }
+.picker-strip-day.is-done { background: var(--success); border-color: var(--success); }
+.picker-strip-day.is-failed { background: var(--danger); border-color: var(--danger); }
+.picker-strip-day.is-reserved { border: 1.5px dashed var(--slot-accent); background: var(--surface); }
+.picker-strip-day.is-deadline { box-shadow: 0 0 0 1.5px var(--deadline-mark); }
+.picker-strip-day.is-target { outline: 2px solid var(--primary); outline-offset: 1px; }
+.picker-row-tag {
+    padding: 0 0.4rem;
+    border: 1px dashed var(--slot-accent);
+    border-radius: var(--radius-pill);
+    color: var(--muted-foreground);
+    font-size: 0.65rem;
+    font-weight: 600;
+}
+@media (max-width: 575.98px) {
+    .picker-row { flex-wrap: wrap; }
+    .picker-strip { width: 100%; grid-template-columns: repeat(14, minmax(0, 1fr)); }
+}
+
+/* New plan mode: a reserved session - booked for the project, for no
+   mini-project yet - wherever a block shows it: dashed. */
+.slot-card.slot-card-reserved { border: 1.5px dashed var(--slot-accent); background: var(--surface); }
+.day-slot.is-booked:has(> .day-slot-content.is-reserved) { border: 1.5px dashed var(--slot-card-accent); background: var(--surface); }
+.day-slot-content.is-reserved .day-slot-step,
+.slot-card-reserved .slot-card-step { font-style: italic; }
+.planned-session.is-reserved { border: 1.5px dashed var(--slot-accent); border-radius: var(--radius-sm); padding-left: 0.4rem; padding-right: 0.4rem; }
+.planned-session-reserved { color: var(--muted-foreground); font-style: italic; }
+.mini-project-chip-reserved {
+    margin-left: 0.15rem;
+    padding: 0 0.35rem;
+    border: 1px dashed var(--slot-accent);
+    border-radius: var(--radius-pill);
+    font-size: 0.68rem;
+    color: var(--muted-foreground);
+}
+.planner-chip-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; box-sizing: border-box; }
+.planner-chip.is-reserved .planner-chip-dot { background: transparent; border: 1.5px dashed var(--slot-accent); width: 0.6rem; height: 0.6rem; border-radius: 2px; }
+.unplanned-reserved { padding: 0 0.35rem; border: 1px dashed var(--slot-accent); border-radius: var(--radius-pill); white-space: nowrap; }

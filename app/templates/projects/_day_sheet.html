@@ -44,8 +44,10 @@
         {% else %}
             <span class="day-slot-letter" data-slot-letter="{{ entry.slot }}" aria-hidden="true">{{ entry.slot }}</span>
         {% endif %}
+        {# A reserved session (new plan mode, for no mini-project yet) is drawn
+           dashed; the mark rides on the content, so it travels with a drag. #}
         <div
-            class="day-slot-content"
+            class="day-slot-content{% if entry.is_reserved and not entry.is_done and not entry.is_failed %} is-reserved{% endif %}"
             {% if not readonly %}data-slot-content data-project-id="{{ entry.project.id if entry.project else '' }}" data-done="{{ 1 if entry.is_done else 0 }}" data-session-gap="{{ entry.session_gap }}" data-sessions-per-week="{{ entry.sessions_per_week }}" data-session-before="{{ entry.session_before.isoformat() if entry.session_before else '' }}" data-session-before-creation="{{ 1 if entry.session_before_is_creation else 0 }}" data-failed="{{ 1 if entry.is_failed else 0 }}" data-problematic="{{ 1 if entry.is_problematic else 0 }}" data-deadline="{{ entry.deadline.isoformat() if entry.deadline else '' }}" data-deadline-last="{{ entry.deadline_last.isoformat() if entry.deadline_last else '' }}" data-deadline-label="{{ entry.deadline_label }}" data-deadline-time="{{ entry.deadline_time }}"{% endif %}
         >
             {% if entry.project %}

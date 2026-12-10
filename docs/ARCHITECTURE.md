@@ -24,7 +24,7 @@ per day, a timeline, and time tracking. Data lives in SQLite (a single file).
 | [app/models.py](../app/models.py) | Definitions of all database tables + loading the session user. |
 | [app/markdown_utils.py](../app/markdown_utils.py) | Markdown → HTML conversion with extras (checkboxes, colored sections, `#tags` painted inside list items) + `TAG_PATTERN`, the definition of a tag. |
 | [app/demo.py](../app/demo.py) | Read-only demo mode (`DEMO_MODE`) + the `seed-demo` command. Inert when off. |
-| [app/projects/slots.py](../app/projects/slots.py) | Daily A/B/C slots: date arithmetic, the one-block-a-day rule, the fortnight-long planner window, the calendar forwards (a month, on the schedule page) and backwards (three weeks a page, in the archive), moving a booking between blocks, taking a day off (pushing every booking from a day on one day later), whether a session is behind its project's sessions a week, marking a booked block's session done on any day (the archive ticks past ones off), the home page's health score and its two weeks of history, and the three-week figures behind the Statistics card on a project page. |
+| [app/projects/slots.py](../app/projects/slots.py) | Daily A/B/C slots: date arithmetic, the one-block-a-day rule, the planner's calendar window (any run of up to six weeks, past days to read only), the calendar forwards (a month, on the schedule page) and backwards (three weeks a page, in the archive), moving a booking between blocks, taking a day off (pushing every booking from a day on one day later), whether a session is behind its project's sessions a week, marking a booked block's session done on any day (the archive ticks past ones off), the home page's health score and its two weeks of history, and the three-week figures behind the Statistics card on a project page. |
 | [app/projects/day_notes.py](../app/projects/day_notes.py) | The other half of a day sheet: the list of notes under its three blocks. Reading a page's notes in one query, adding, rewriting and removing one, and moving a day's notes along with its bookings when a day is taken off. |
 | [app/integrations/](../app/integrations/) | Subscribed calendars: the Integrations page (`routes.py`), fetching and caching an iCal URL (`feeds.py`) and reading the .ics itself (`ical.py`). One way only - the app never writes to a calendar. The same page imports tasks from CSV (`parse_tasks_csv`/`import_tasks` in `app/tasks/routes.py`) - see point 21 - and exports everything as a zip of Markdown files (`export.py`) - see point 28. |
 | [app/tasks/](../app/tasks/) | Tasks: the Tasks page, adding/rewriting/moving/ticking off/deleting one, and the day-keyed reads the schedule, the archive and the home page use (`tasks_from`, `overdue_tasks`) plus `shift_tasks_forward` for a day off. One script, [tasks.js](../app/static/js/tasks.js), drives every list - see point 21. |
@@ -847,9 +847,8 @@ The schema in the code matches the latest migration (`20261209_0044`).
     needed) and matches it to its heading the same way; the Markdown editor mode shows none.
     A session can be booked for the whole project or for one mini-project
     (`ProjectDaySlot.planned_mini_project_id`): the block picker lists every mini-project on its
-    own row after its project, and the strip's planned-sessions chip opens a mini-calendar
-    ([app/static/js/mini-project-calendar.js](../app/static/js/mini-project-calendar.js)) whose
-    "Plan a session" opens the planner for that mini-project. Either way it is a session of the
+    own row after its project, and the strip's planned-sessions chip opens the session picker
+    (point 31) for that mini-project. Either way it is a session of the
     project, under the same one-block-a-day rule; a mini-project's session shows its title as the
     block's step. A session ticked done counts towards the mini-project it was planned for, or else
     the first one that still needs one (`credit_session`, called wherever `is_done` changes), and
@@ -875,6 +874,42 @@ The schema in the code matches the latest migration (`20261209_0044`).
     `[private]` for a private project) with their sessions, the switch in update_project,
     update_mini_project, book_session's `mini_project_id`, set_session_state's `archive_offer`,
     archive_mini_project and restore_plan_section (both refused for a private project).
+
+    **A session of the whole project is a reserved one.** In new plan mode a session booked
+    for no mini-project (`planned_mini_project_id` None) is no new kind of booking, only shown as
+    one: a block kept for the project while it is open which mini-project gets it
+    (`is_reserved` / `reserved_sessions` in mini_projects.py). Every block that shows it - the
+    home page's cards, the schedule's sheets, the project page's Planned sessions - draws it
+    dashed and names its step "Reserved session"; the strip's chip and the home page's Not
+    scheduled list say how many there are to assign. Planning the project itself books reserved
+    sessions ("Reserve a session"); planning a mini-project lists the project's reserved ones
+    with "Assign here". `POST /projects/schedule/session-mini-project` (`set_planned_mini_project`
+    in slots.py) gives one to a mini-project, or with an empty `assign` reserves it again - only a
+    session still to come, neither done nor failed. Over MCP: `is_reserved` on blocks and planned
+    sessions, `reserved_sessions` in get_project, and assign_session.
+
+31. **One session picker for every way a session gets planned.**
+    [day-planner.js](../app/static/js/day-planner.js) opens on anything carrying
+    `[data-plan-session]` (the project page's plan button, the Not scheduled list, the
+    next-session question) and through `window.SessionPlanner.open(projectId, title,
+    miniProjectId)` (a mini-project's strip). It is a month calendar, Monday first, six weeks a
+    page from `GET /projects/<id>/schedule-window?start=&days=&mini_project_id=`
+    (`_schedule_window_payload`, up to `PLANNER_MAX_DAYS`): each day with its three blocks as
+    bars - free (dashed), taken by anything else (grey, whether another project, a task or
+    another mini-project's session: nothing to tell apart while planning), this project's session
+    by state (amber planned, green done; a failed or missed one grey, since it counts for nothing; dashed amber reserved, since
+    a reserved one can still be given to the mini-project) - the deadline (the project's, or the
+    mini-project's) in the schedule's purple with the days after it greyed - and so is every day
+    before today without a session of it done - and chips above it for the deadline, the
+    next session or done / planned / needed, and the reserved count. Beside it the chosen day's
+    blocks with Take / Reserve / Book, Assign here / Unassign, an "Assign to…" select and the ×,
+    and under that the sessions and (planning a mini-project) the project's reserved sessions.
+    Every write sends `window_start`/`window_days` and is answered with the same month again.
+    Days before today come along to be read, never booked. The picker behind an empty block
+    (`openSlotPicker`) uses the same frame and colours: each project's row ends in a fortnight
+    strip of its sessions and deadline (the days after it grey) around the day being filled (`sessions`, `deadline`,
+    `is_reserving` from `slot_candidates`). The dialog loads no icon font, since it opens on
+    pages without one.
 
 Things not determined (literally "I don't know"):
 - [app/templates/icons.html](../app/templates/icons.html) is not rendered by anything — purpose unknown.
