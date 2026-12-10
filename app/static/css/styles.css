@@ -4940,7 +4940,8 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
     color: var(--primary-foreground);
     text-align: center;
 }
-.planner-cal-day.is-late { background: color-mix(in srgb, var(--foreground) 9%, var(--surface)); }
+.planner-cal-day.is-late,
+.planner-cal-day.is-lost { background: color-mix(in srgb, var(--foreground) 9%, var(--surface)); }
 .planner-cal-day.is-deadline { border-color: var(--deadline-mark); box-shadow: inset 0 0 0 1px var(--deadline-mark); }
 .planner-cal-flag {
     position: absolute;
@@ -5065,8 +5066,8 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 .planner-session.is-today .planner-session-date { font-weight: 700; }
 .planner-session.is-done .planner-session-dot { background: var(--success); }
 .planner-session.is-done .planner-session-meta { color: var(--success); }
-.planner-session.is-failed .planner-session-dot { background: var(--danger); }
-.planner-session.is-missed .planner-session-dot { background: var(--muted-foreground); }
+.planner-session.is-failed .planner-session-dot { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
+.planner-session.is-missed .planner-session-dot { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
 .planner-session.is-reserved .planner-session-jump { border: 1.5px dashed var(--slot-accent); }
 .planner-session.is-reserved .planner-session-dot { background: transparent; border: 1.5px dashed var(--slot-accent); }
 
