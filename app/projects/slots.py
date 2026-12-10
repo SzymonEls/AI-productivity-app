@@ -18,7 +18,7 @@ from ..extensions import db
 from ..models import Project, ProjectDaySlot, Task
 from ..time_tracking.service import app_timezone, ensure_utc, tracked_seconds_by_day, utc_now
 from .groups import active_group_member_ids, group_heading, sync_members_with_done
-from .mini_projects import booking_step, credit_session, mini_project_of, serialize_mini_projects
+from .mini_projects import booking_step, credit_session, is_reserved, mini_project_of, serialize_mini_projects
 
 
 SLOTS = ("A", "B", "C")
@@ -985,17 +985,21 @@ def blocking_booking(user_id, project_id, day, ignore_ids=()):
     return blocker_for_day(upcoming_bookings(user_id, project_id, ignore_ids), day)
 
 
-def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS):
+def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS, start_day=None):
     """
-    The planner grid: ``days`` days from today, each with its three slots and
-    whether ``project_id`` could take them.
+    The planner's calendar: ``days`` days from ``start_day`` (today by default),
+    each with its three slots and whether ``project_id`` could take them.
 
-    Shaped for JSON so the modal can render it without a second request.
+    Days before today come along for the calendar to show what happened on
+    them - the project's sessions done, failed or missed - but nothing on them
+    can be taken. Shaped for JSON so the dialog can render it without a second
+    request.
     """
     today = today_local()
-    last_day = today + timedelta(days=days - 1)
-    booked = slots_from(user_id, today, last_day)
-    held = slot_tasks_from(user_id, today, last_day)
+    first_day = start_day or today
+    last_day = first_day + timedelta(days=days - 1)
+    booked = slots_from(user_id, first_day, last_day)
+    held = slot_tasks_from(user_id, first_day, last_day)
     # The project's own bookings do not change from day to day, so they are
     # read once for the whole grid rather than per row.
     bookings = upcoming_bookings(user_id, project_id)
@@ -1003,8 +1007,9 @@ def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS):
 
     window = []
     for offset in range(days):
-        day = today + timedelta(days=offset)
-        blocker = blocker_for_day(bookings, day)
+        day = first_day + timedelta(days=offset)
+        is_past = day < today
+        blocker = None if is_past else blocker_for_day(bookings, day)
         day_slots = booked.get(day, {slot: None for slot in SLOTS})
         day_tasks = held.get(day, {})
 
@@ -1013,29 +1018,48 @@ def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS):
                 "date": day.isoformat(),
                 "label": day.strftime("%a %d %b"),
                 "is_today": day == today,
+                "is_past": is_past,
                 # Still bookable - the dialog only marks the days as late.
-                "after_deadline": is_after_deadline(project, day),
-                "slots": [
-                    {
-                        "slot": slot,
-                        "project_id": day_slots[slot].project_id if day_slots[slot] else None,
-                        # A task in the block is named like a project there.
-                        "project_title": _block_title(day_slots[slot])
-                        if day_slots[slot]
-                        else (day_tasks[slot].title if slot in day_tasks else ""),
-                        "is_this_project": bool(day_slots[slot]) and day_slots[slot].project_id == project_id,
-                        "is_task": slot in day_tasks and day_slots[slot] is None,
-                        "can_take": day_slots[slot] is None and slot not in day_tasks and blocker is None,
-                        # The dialog colours a slot exactly like the home page does,
-                        # so it needs the same two facts about it.
-                        "is_done": bool(day_slots[slot]) and bool(day_slots[slot].is_done),
-                        "is_optional": slot not in TIMED_SLOTS,
-                    }
-                    for slot in SLOTS
-                ],
+                "after_deadline": not is_past and is_after_deadline(project, day),
+                "is_deadline": project is not None and project.session_deadline == day,
+                "slots": [_window_slot(slot, day_slots[slot], day_tasks, project_id, blocker, is_past, today, day)
+                          for slot in SLOTS],
             }
         )
     return window
+
+
+def _window_slot(slot, booking, day_tasks, project_id, blocker, is_past, today, day):
+    """One block of one day in the planner's calendar."""
+    task = day_tasks.get(slot) if booking is None else None
+    entry = {
+        "slot": slot,
+        "project_id": booking.project_id if booking else None,
+        # A task in the block is named like a project there.
+        "project_title": _block_title(booking) if booking else (task.title if task else ""),
+        "is_this_project": bool(booking) and booking.project_id == project_id,
+        "is_task": task is not None,
+        "can_take": not is_past and booking is None and task is None and blocker is None,
+        # The dialog colours a slot exactly like the home page does,
+        # so it needs the same facts about it.
+        "is_done": bool(booking) and bool(booking.is_done),
+        "is_failed": bool(booking) and bool(booking.is_failed),
+        "is_optional": slot not in TIMED_SLOTS,
+    }
+    if entry["is_this_project"]:
+        if booking.is_done:
+            state = "done"
+        elif booking.is_failed:
+            state = "failed"
+        elif day < today:
+            state = "missed"
+        else:
+            state = "planned"
+        entry["state"] = state
+        entry["mini_project_id"] = booking.planned_mini_project_id
+        # New plan mode: booked for no mini-project yet, drawn dashed.
+        entry["is_reserved"] = is_reserved(booking)
+    return entry
 
 
 def _block_title(booking):
@@ -1185,6 +1209,12 @@ def slot_candidates(user_id, day, slot):
                     else ""
                 ),
                 "deadline_label": project_deadline_label(project),
+                # The row's mini-calendar: the project's sessions from today on
+                # and its deadline, around the day being filled.
+                "deadline": project.session_deadline.isoformat() if project.session_deadline else None,
+                "sessions": _strip_sessions(bookings.get(project.id, [])),
+                # New plan mode: a session of the project itself is a reserved one.
+                "is_reserving": bool(project.is_new_plan_mode and not project.is_group),
             }
         )
         # New plan mode: every mini-project is offered on its own row too,
@@ -1237,9 +1267,27 @@ def _mini_project_candidates(project, bookings, reason, day, today):
                     f"Past its deadline ({entry['deadline_label']})" if deadline is not None and day > deadline else ""
                 ),
                 "deadline_label": entry["deadline_label"],
+                "deadline": entry["deadline"],
+                "sessions": _strip_sessions(
+                    [booking for booking in bookings if booking.planned_mini_project_id == entry["id"]]
+                ),
+                "reserved_count": entry["reserved_count"],
             }
         )
     return rows
+
+
+def _strip_sessions(bookings):
+    """A picker row's sessions from today on: ``[{date, slot, state, is_reserved}]``."""
+    return [
+        {
+            "date": booking.slot_date.isoformat(),
+            "slot": booking.slot,
+            "state": "done" if booking.is_done else "failed" if booking.is_failed else "planned",
+            "is_reserved": is_reserved(booking),
+        }
+        for booking in bookings
+    ]
 
 
 def _candidate_order(project, unplanned):
@@ -1322,6 +1370,41 @@ def assign_slot(user_id, project_id, day, slot, mini_project_id=None):
         # No title in the message: MCP passes it on, and a private plan stays private.
         return True, f"Mini-project session scheduled in slot {slot}."
     return True, f"Scheduled in slot {slot}."
+
+
+def set_planned_mini_project(user_id, day, slot, mini_project_id):
+    """Give the session in a block to one of its project's mini-projects.
+
+    ``mini_project_id`` None takes it back to a reserved session - one kept for
+    the project while it is open which mini-project gets it. Only a session
+    still to come (today or later, neither done nor failed) of a project in new
+    plan mode. Returns ``(ok, message)``; the caller commits.
+    """
+    if slot not in SLOTS:
+        return False, "Unknown slot."
+    booking = ProjectDaySlot.query.filter_by(user_id=user_id, slot_date=day, slot=slot).first()
+    if booking is None or booking.project is None:
+        return False, "There is no session in that block."
+    project = booking.project
+    if not project.is_new_plan_mode or project.is_group:
+        return False, "Only a project in new plan mode has mini-projects to give a session to."
+    if day < today_local():
+        return False, "That session is in the past."
+    if booking.is_done or booking.is_failed:
+        return False, "That session has already ended."
+    if mini_project_id is None:
+        if booking.planned_mini_project_id is None:
+            return True, "That session is already reserved."
+        booking.planned_mini_project_id = None
+        return True, "The session is reserved again - for no mini-project yet."
+    mini_project = mini_project_of(project, mini_project_id)
+    if mini_project is None:
+        return False, "That mini-project is not part of this project's plan any more."
+    if booking.planned_mini_project_id == mini_project.id:
+        return True, "That session is already for this mini-project."
+    booking.planned_mini_project_id = mini_project.id
+    # No title in the message: MCP passes it on, and a private plan stays private.
+    return True, "The session is now for that mini-project."
 
 
 def set_session_done(user_id, project_id, day, done):
