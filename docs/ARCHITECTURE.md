@@ -895,17 +895,18 @@ The schema in the code matches the latest migration (`20261209_0044`).
     miniProjectId)` (a mini-project's strip). It is a month calendar, Monday first, six weeks a
     page from `GET /projects/<id>/schedule-window?start=&days=&mini_project_id=`
     (`_schedule_window_payload`, up to `PLANNER_MAX_DAYS`): each day with its three blocks as
-    bars - free (dashed), taken by another project or a task (grey), this project's session by
-    state (amber planned, green done, red failed, hatched missed; dashed amber reserved; light
-    amber another mini-project's) - the deadline (the project's, or the mini-project's) in the
-    schedule's purple with the days after it tinted red, and chips above it for the deadline, the
+    bars - free (dashed), taken by anything else (grey, whether another project, a task or
+    another mini-project's session: nothing to tell apart while planning), this project's session
+    by state (amber planned, green done, red failed, hatched missed; dashed amber reserved, since
+    a reserved one can still be given to the mini-project) - the deadline (the project's, or the
+    mini-project's) in the schedule's purple with the days after it greyed, and chips above it for the deadline, the
     next session or done / planned / needed, and the reserved count. Beside it the chosen day's
     blocks with Take / Reserve / Book, Assign here / Unassign, an "Assign to…" select and the ×,
     and under that the sessions and (planning a mini-project) the project's reserved sessions.
     Every write sends `window_start`/`window_days` and is answered with the same month again.
     Days before today come along to be read, never booked. The picker behind an empty block
     (`openSlotPicker`) uses the same frame and colours: each project's row ends in a fortnight
-    strip of its sessions and deadline around the day being filled (`sessions`, `deadline`,
+    strip of its sessions and deadline (the days after it grey) around the day being filled (`sessions`, `deadline`,
     `is_reserving` from `slot_candidates`). The dialog loads no icon font, since it opens on
     pages without one.
 

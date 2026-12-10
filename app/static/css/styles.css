@@ -4940,7 +4940,7 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
     color: var(--primary-foreground);
     text-align: center;
 }
-.planner-cal-day.is-late { background: color-mix(in srgb, var(--danger) 6%, var(--surface)); }
+.planner-cal-day.is-late { background: color-mix(in srgb, var(--foreground) 9%, var(--surface)); }
 .planner-cal-day.is-deadline { border-color: var(--deadline-mark); box-shadow: inset 0 0 0 1px var(--deadline-mark); }
 .planner-cal-flag {
     position: absolute;
@@ -4967,13 +4967,12 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 .planner-cal-block { height: 6px; border-radius: 2px; box-sizing: border-box; }
 .planner-cal-block.is-free { border: 1px dashed var(--border-strong); }
 .planner-cal-block.is-closed { background: var(--surface-2); }
-.planner-cal-block.is-taken { background: var(--border-strong); }
+.planner-cal-block.is-taken { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
 .planner-cal-block.is-planned { background: var(--slot-accent); }
 .planner-cal-block.is-done { background: var(--success); }
 .planner-cal-block.is-failed { background: var(--danger); }
 .planner-cal-block.is-missed { background: repeating-linear-gradient(135deg, var(--muted-foreground) 0 2px, transparent 2px 4px); }
 .planner-cal-block.is-reserved { border: 1.5px dashed var(--slot-accent); }
-.planner-cal-block.is-sibling { background: color-mix(in srgb, var(--slot-accent) 38%, var(--surface)); }
 
 .planner-cal-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; margin-top: 0.6rem; font-size: 0.72rem; color: var(--muted-foreground); }
 .planner-legend-item { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -4981,8 +4980,8 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 .planner-legend-key.is-planned { background: var(--slot-accent); }
 .planner-legend-key.is-done { background: var(--success); }
 .planner-legend-key.is-reserved { border: 1.5px dashed var(--slot-accent); }
-.planner-legend-key.is-sibling { background: color-mix(in srgb, var(--slot-accent) 38%, var(--surface)); }
-.planner-legend-key.is-taken { background: var(--border-strong); }
+.planner-legend-key.is-late { width: 0.7rem; height: 0.7rem; background: color-mix(in srgb, var(--foreground) 12%, var(--surface)); }
+.planner-legend-key.is-taken { background: color-mix(in srgb, var(--muted-foreground) 50%, var(--surface)); }
 .planner-legend-key.is-free { border: 1px dashed var(--border-strong); }
 .planner-legend-key.is-deadline { width: 0.7rem; height: 0.7rem; background: var(--deadline-mark); }
 
@@ -4998,7 +4997,7 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 }
 .planner-tag.is-today { background: var(--primary-soft); color: var(--primary); }
 .planner-tag.is-deadline { background: var(--deadline-mark); color: var(--deadline-mark-foreground); }
-.planner-tag.is-late { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
+.planner-tag.is-late { background: color-mix(in srgb, var(--foreground) 10%, var(--surface)); color: var(--muted-foreground); }
 
 .planner-blocks { display: grid; gap: 0.4rem; }
 .planner-block {
@@ -5028,7 +5027,6 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 .planner-block.is-mine { background: color-mix(in srgb, var(--block-accent) 10%, var(--surface)); }
 .planner-block.is-mine .planner-block-name { font-weight: 600; }
 .planner-block.is-planned { --block-accent: var(--slot-accent); }
-.planner-block.is-sibling { --block-accent: color-mix(in srgb, var(--slot-accent) 55%, var(--surface)); }
 .planner-block.is-done { --block-accent: var(--success); }
 .planner-block.is-failed { --block-accent: var(--danger); }
 .planner-block.is-reserved {
@@ -5083,7 +5081,7 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 .picker-strip { display: grid; grid-template-columns: repeat(14, 0.62rem); gap: 2px; flex: 0 0 auto; }
 .picker-strip-day { height: 0.62rem; border-radius: 2px; background: var(--surface-2); box-sizing: border-box; border: 1px solid var(--border); }
 .picker-strip-day.is-monday { margin-left: 3px; }
-.picker-strip-day.is-late { background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
+.picker-strip-day.is-late { background: color-mix(in srgb, var(--foreground) 14%, var(--surface)); }
 .picker-strip-day.is-planned { background: var(--slot-accent); border-color: var(--slot-accent); }
 .picker-strip-day.is-done { background: var(--success); border-color: var(--success); }
 .picker-strip-day.is-failed { background: var(--danger); border-color: var(--danger); }
