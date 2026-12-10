@@ -677,7 +677,9 @@
 
         /*
          * The planned sessions: the next one ("Thu 11.12 · A") and how many more,
-         * or a dashed "Plan" when there is none. It opens the mini-calendar.
+         * or a dashed "Not planned" when there is none - with how many of the
+         * project's reserved sessions are there to give it. It opens the
+         * session picker for this mini-project.
          */
         _createMiniPlanned(mini) {
             const chip = document.createElement("button");
@@ -693,8 +695,15 @@
                     + (more > 0 ? `<span class="mini-project-chip-muted">+${more}</span>` : "");
             } else {
                 chip.className = "mini-project-chip mini-project-planned is-empty";
-                chip.title = "No session planned - show the calendar";
+                chip.title = "No session planned - plan one";
                 chip.innerHTML = "<i class=\"fa-regular fa-calendar\" aria-hidden=\"true\"></i><span>Not planned</span>";
+            }
+            if (mini.reserved_count) {
+                const reserved = document.createElement("span");
+                reserved.className = "mini-project-chip-reserved";
+                reserved.textContent = `${mini.reserved_count} reserved`;
+                chip.title += ` · ${mini.reserved_count} reserved session${mini.reserved_count === 1 ? "" : "s"} of the project to give it`;
+                chip.appendChild(reserved);
             }
             chip.addEventListener("click", () => this.options.onMiniProjectSessions?.(mini));
             return chip;
