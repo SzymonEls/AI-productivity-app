@@ -14,6 +14,11 @@ before. A session ticked done counts towards the first mini-project that still
 needs one (``credit_session``) and remembers which, so reopening it takes that
 one back. The count is only ever that: there is no setting it by hand.
 
+Once the last session planned for a mini-project is ticked done and it had
+all the sessions it needs planned, ticking it offers archiving the mini-project
+(``archive_offer``): its section goes to the plan's archive, and a section
+restored from there comes back at the top of the plan.
+
 Switching the mode off (``leave_new_plan_mode``) keeps the plan text and the
 bookings, hands the nearest deadline still to come to the project, and drops the
 rest of what the mini-projects knew.
@@ -112,12 +117,14 @@ def sync_mini_projects(project):
 
 def _drop(row):
     """Forget a mini-project whose section is gone; its sessions count towards none."""
+    # Bookings first: their update flushes the session, which would otherwise
+    # already delete the row as an orphan before the delete below.
+    if row.id is not None:
+        _release_bookings([row.id])
     if row in row.project.mini_projects:
         row.project.mini_projects.remove(row)
-    if row.id is None:
-        return
-    _release_bookings([row.id])
-    db.session.delete(row)
+    if row.id is not None:
+        db.session.delete(row)
 
 
 def _release_bookings(ids):
@@ -245,6 +252,36 @@ def serialize_mini_projects(project, today=None):
             }
         )
     return entries
+
+
+def archive_offer(booking, today=None):
+    """The mini-project to offer archiving once this session is ticked done, or None.
+
+    Offered when the session ticked was the last one planned for its
+    mini-project - nothing booked for it from today on is still open - and it
+    had at least as many sessions planned as it needs: its sessions are all
+    behind it. Titles are plan text: a private project's caller hides them.
+    """
+    if booking is None or not booking.is_done or booking.mini_project_id is None:
+        return None
+    project = booking.project
+    if project is None or not project.is_new_plan_mode:
+        return None
+    entry = next(
+        (row for row in serialize_mini_projects(project, today) if row["id"] == booking.mini_project_id),
+        None,
+    )
+    if entry is None or entry["planned_count"] > 0 or entry["sessions_planned"] < entry["sessions_needed"]:
+        return None
+    return {
+        "project_id": project.id,
+        "project_title": project.title,
+        "is_private": bool(project.is_private),
+        "mini_project_id": entry["id"],
+        "title": entry["title"],
+        "sessions_done": entry["sessions_done"],
+        "sessions_needed": entry["sessions_needed"],
+    }
 
 
 def _sessions_by_mini_project(project):

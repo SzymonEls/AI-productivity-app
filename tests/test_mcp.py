@@ -575,3 +575,136 @@ class BlockOptionsMiniProjectTests(McpTestCase):
         private = [option for option in options if option["id"] == self.private.id]
         self.assertEqual(private[1]["step"], tools.PRIVATE)
         self.assertNoSecretLeaked()
+
+
+class NotScheduledMiniProjectTests(McpTestCase):
+    def test_mini_projects_short_of_planned_sessions_are_listed(self):
+        self.public.long_goal = "# Research\n- a\n\n# Prototype\n- b\n\n# Ideas\n- c"
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        self.private.waiting_for_project_id = None
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        research, prototype = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"]
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=research["id"], sessions_needed=2)
+
+        listed = {entry["mini_project_id"]: entry for entry in self.call("get_today")["mini_projects_to_plan"]}
+        self.assertEqual(listed[research["id"]]["missing"], 2)
+        self.assertEqual(listed[prototype["id"]]["missing"], 1)
+
+        # One session booked for Prototype covers what it needs, so it leaves the list.
+        day = (today_local() + timedelta(days=3)).isoformat()
+        self.call("book_session", project_id=self.public.id, date=day, slot="A", mini_project_id=prototype["id"])
+        listed = {entry["mini_project_id"]: entry for entry in self.call("get_today")["mini_projects_to_plan"]}
+        self.assertNotIn(prototype["id"], listed)
+        self.assertEqual(listed[research["id"]]["missing"], 2)
+        self.assertNoSecretLeaked()
+
+    def test_the_home_page_lists_them_with_a_plan_button(self):
+        self.public.long_goal = "# Research\n- a\n\n# Ideas\n- c"
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        mini = self.call("get_project", project_id=self.public.id)["project"]["mini_projects"][0]
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn(f'data-mini-project-id="{mini["id"]}"', page)
+        self.assertIn("1 more to plan", page)
+
+
+class MiniProjectArchiveTests(McpTestCase):
+    PLAN = "Intro line\n\n# Research\n- [ ] read\n\n# Prototype\n- [ ] build\n\n# Ideas\n- dark mode"
+
+    def setUp(self):
+        super().setUp()
+        self.public.long_goal = self.PLAN
+        db.session.commit()
+        self.call("update_project", project_id=self.public.id, is_new_plan_mode=True)
+        self.research, self.prototype = self.minis()
+
+    def minis(self, project=None):
+        return self.call("get_project", project_id=(project or self.public).id)["project"]["mini_projects"]
+
+    def book(self, mini, days=0, slot="B", project=None):
+        day = (today_local() + timedelta(days=days)).isoformat()
+        answer = self.call(
+            "book_session", project_id=(project or self.public).id, date=day, slot=slot, mini_project_id=mini["id"]
+        )
+        self.assertTrue(answer["ok"], answer)
+        return day
+
+    def test_the_last_planned_session_done_offers_archiving_its_mini_project(self):
+        day = self.book(self.research)
+        done = self.call("set_session_state", date=day, slot="B", state="done")
+        self.assertTrue(done["ok"], done)
+        offer = done["archive_offer"]
+        self.assertEqual((offer["mini_project_id"], offer["title"]), (self.research["id"], "Research"))
+        self.assertEqual((offer["sessions_done"], offer["sessions_needed"]), (1, 1))
+
+        archived = self.call("archive_mini_project", project_id=self.public.id, mini_project_id=self.research["id"])
+        self.assertTrue(archived["ok"], archived)
+        self.assertEqual([entry["title"] for entry in archived["mini_projects"]], ["Prototype"])
+        project = self.call("get_project", project_id=self.public.id)["project"]
+        self.assertIn("# Research", project["archived_plan"])
+        self.assertNotIn("# Research", project["plan"])
+        # The session stays, for the whole project.
+        booking = ProjectDaySlot.query.filter_by(project_id=self.public.id).one()
+        self.assertTrue(booking.is_done)
+        self.assertIsNone(booking.planned_mini_project_id)
+
+    def test_no_offer_while_a_session_is_still_planned_or_too_few_were(self):
+        day = self.book(self.research)
+        self.book(self.research, days=2, slot="A")
+        self.assertNotIn("archive_offer", self.call("set_session_state", date=day, slot="B", state="done"))
+
+        self.call("set_session_state", date=day, slot="B", state="open")
+        self.call("update_mini_project", project_id=self.public.id, mini_project_id=self.prototype["id"], sessions_needed=3)
+        ProjectDaySlot.query.filter_by(project_id=self.public.id).delete()
+        db.session.commit()
+        day = self.book(self.prototype)
+        self.assertNotIn("archive_offer", self.call("set_session_state", date=day, slot="B", state="done"))
+
+    def test_a_restored_section_comes_back_at_the_top_of_the_plan(self):
+        self.call("archive_mini_project", project_id=self.public.id, mini_project_id=self.prototype["id"])
+        restored = self.call("restore_plan_section", project_id=self.public.id, section_index=0)
+        self.assertTrue(restored["ok"], restored)
+        self.assertEqual([entry["title"] for entry in restored["mini_projects"]], ["Prototype", "Research"])
+        plan = self.call("get_project", project_id=self.public.id)["project"]["plan"]
+        self.assertTrue(plan.startswith("Intro line\n\n# Prototype"), plan)
+        self.assertTrue(plan.rstrip().endswith("- dark mode"), plan)
+
+    def test_a_private_offer_hides_its_title_and_archiving_is_refused(self):
+        self.private.long_goal = f"# {SECRET} one\n- x\n\n# {SECRET} two\n- y"
+        db.session.commit()
+        self.call("update_project", project_id=self.private.id, is_new_plan_mode=True)
+        mini = self.minis(self.private)[0]
+        ProjectDaySlot.query.filter_by(project_id=self.private.id).delete()
+        db.session.commit()
+        day = self.book(mini, slot="C", project=self.private)
+        done = self.call("set_session_state", date=day, slot="C", state="done")
+        self.assertEqual(done["archive_offer"]["title"], tools.PRIVATE)
+        refused = self.call("archive_mini_project", project_id=self.private.id, mini_project_id=mini["id"])
+        self.assertFalse(refused["ok"])
+        self.assertFalse(self.call("restore_plan_section", project_id=self.private.id, section_index=0)["ok"])
+        self.assertNoSecretLeaked()
+
+    def test_the_project_page_done_button_gets_the_offer(self):
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        self.book(self.research)
+        response = self.client.post(
+            f"/projects/{self.public.id}/session-done",
+            json={"done": 1, "skip_next": 1},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        offer = response.get_json()["archive_offer"]
+        self.assertEqual(offer["mini_project_id"], self.research["id"])
+        archived = self.client.post(
+            f"/projects/{self.public.id}/archive-section",
+            json={"mini_project_id": self.research["id"]},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        ).get_json()
+        self.assertTrue(archived["ok"], archived)
+        self.assertEqual([entry["title"] for entry in archived["project"]["mini_projects"]], ["Prototype"])

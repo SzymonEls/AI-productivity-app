@@ -834,6 +834,7 @@
 <script src="https://cdn.jsdelivr.net/npm/easymde/dist/easymde.min.js"></script>
 <script src="{{ url_for('static', filename='js/private-reveal.js') }}"></script>
 <script src="{{ url_for('static', filename='js/plan-block-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/mini-project-archive-offer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/day-planner.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mini-project-calendar.js') }}"></script>
 <script src="{{ url_for('static', filename='js/project-statistics.js') }}"></script>
@@ -1655,7 +1656,7 @@
                 showAlert("Save or cancel unsaved changes before restoring the section.", "warning");
                 return;
             }
-            if (!window.confirm("Restore this section from the archive to the plan?")) {
+            if (!window.confirm("Restore this section from the archive to the top of the plan?")) {
                 return;
             }
 

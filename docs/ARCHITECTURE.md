@@ -856,12 +856,25 @@ The schema in the code matches the latest migration (`20261209_0044`).
     remembers it in `ProjectDaySlot.mini_project_id`, so reopening, failing or moving it to another
     day takes it back. Sessions done = the done bookings credited to it; there is no manual
     correction. The strip reads "done / planned / needed": planned is done plus the sessions
-    booked for it from today on (`sessions_planned`), amber while it is short of needed.
+    booked for it from today on (`sessions_planned`), amber while it is short of needed. A
+    mini-project short of needed is listed in the home page's Not scheduled list under its
+    project, with how many are still to plan (`unscheduled_mini_projects` in slots.py), and over
+    MCP in get_today's `mini_projects_to_plan`.
+    Ticking done the last session planned for a mini-project, when it had at least as many
+    planned as it needs, answers with `archive_offer` (`archive_offer` in mini_projects.py, from
+    both done endpoints): the project page and the schedule archive then ask whether to archive
+    it ([app/static/js/mini-project-archive-offer.js](../app/static/js/mini-project-archive-offer.js)),
+    after the next-session question, which stays as it was. A yes posts `mini_project_id` to
+    archive-section, which archives the section at that mini-project's position. Archiving drops
+    the row: its bookings stay the project's. A section restored from the plan's archive goes back
+    to the top of the plan (before the first `# `, below any text above it), so in new plan mode
+    it is the first mini-project again rather than the last section's plain list.
     Switching the mode off keeps the plan and the bookings, makes the nearest mini-project deadline
     from today on the project's deadline (unless the project's own comes first), and drops the rows.
     Over MCP: `is_new_plan_mode` and `mini_projects` in get_project (titles are plan text, so
     `[private]` for a private project) with their sessions, the switch in update_project,
-    update_mini_project, and book_session's `mini_project_id`.
+    update_mini_project, book_session's `mini_project_id`, set_session_state's `archive_offer`,
+    archive_mini_project and restore_plan_section (both refused for a private project).
 
 Things not determined (literally "I don't know"):
 - [app/templates/icons.html](../app/templates/icons.html) is not rendered by anything — purpose unknown.

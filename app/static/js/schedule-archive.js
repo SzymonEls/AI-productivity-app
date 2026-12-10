@@ -74,6 +74,14 @@
                     block.querySelector("[data-slot-failed]")?.remove();
                 }
                 setStatus(payload.message, "success");
+                // The last session planned for a mini-project: offer archiving it.
+                if (payload.archive_offer && window.offerMiniProjectArchive) {
+                    window.offerMiniProjectArchive(payload.archive_offer).then((archived) => {
+                        if (archived) {
+                            setStatus("Mini-project archived.", "success");
+                        }
+                    });
+                }
             })
             .catch((error) => {
                 paint(button, wasDone);

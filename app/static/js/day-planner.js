@@ -166,7 +166,7 @@
                     return send(true).then(onDone).catch((again) => window.alert(again.message));
                 }
                 if (answer === "plan") {
-                    afterBook = () => send(false).then(() => window.location.reload());
+                    afterBook = () => send(false).then(onDone);
                     openPlanner(button.dataset.projectId, button.dataset.projectTitle);
                 }
             })
@@ -560,9 +560,13 @@
                 // ends a failed session and the project being problematic,
                 // which the page draws in several places, and moves the plan
                 // button on from today's session, so then it is simpler to
-                // load the page again.
+                // load the page again. Its mini-project's last planned session
+                // done offers archiving the mini-project first.
                 if (payload.is_done) {
-                    window.location.reload();
+                    const offer = payload.archive_offer && window.offerMiniProjectArchive;
+                    Promise.resolve(offer ? window.offerMiniProjectArchive(payload.archive_offer) : false).then(() =>
+                        window.location.reload()
+                    );
                 }
             };
             if (!next) {

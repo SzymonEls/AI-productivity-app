@@ -5009,3 +5009,6 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 /* The block picker: a mini-project's row, under its project. */
 .picker-row-mini .picker-row-title { font-weight: 500; }
 .picker-row-mini-title { color: var(--muted-foreground); font-weight: 600; }
+
+/* Not scheduled: a mini-project short of planned sessions, under its project's name. */
+.unplanned-mini-title { color: var(--muted-foreground); font-weight: 600; }

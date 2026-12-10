@@ -63,6 +63,7 @@ from ..projects.slots import (
     slot_candidates,
     slots_from,
     today_local,
+    unscheduled_mini_projects,
     unscheduled_projects,
     upcoming_bookings,
 )
@@ -352,7 +353,8 @@ PROJECT_ID = {"type": "integer", "description": "A project's id, from list_proje
     "get_today",
     "Today at a glance: the three blocks (A, B, C) with the session or task in each, today's "
     "other tasks and the ones left overdue, notes, calendar events, the running timer, how "
-    "many thoughts wait in the inbox, and the projects with no next session planned.",
+    "many thoughts wait in the inbox, and the projects with no next session planned - plus, in "
+    "new plan mode, the mini-projects with fewer sessions planned than they need.",
     read_only=True,
 )
 def get_today(user, arguments):
@@ -365,6 +367,18 @@ def get_today(user, arguments):
         "timer": _timer(active_entry_for_user(user.id)),
         "inbox_count": InboxItem.query.filter_by(user_id=user.id).count(),
         "not_planned": [_brief(project) for project in unscheduled_projects(user.id)],
+        "mini_projects_to_plan": [
+            {
+                "project": _brief(entry["project"]),
+                "mini_project_id": entry["mini_project"]["id"],
+                "title": _hidden(entry["project"], entry["mini_project"]["title"]),
+                "sessions_done": entry["mini_project"]["sessions_done"],
+                "sessions_planned": entry["mini_project"]["sessions_planned"],
+                "sessions_needed": entry["mini_project"]["sessions_needed"],
+                "missing": entry["missing"],
+            }
+            for entry in unscheduled_mini_projects(user.id)
+        ],
     }
 
 
@@ -556,6 +570,7 @@ PASSED_THROUGH = (
     "removed_id",
     "note",
     "item",
+    "archive_offer",
 )
 
 
@@ -681,6 +696,14 @@ def set_session_state(user, arguments):
         warning = _next_session_warning(user, project)
         if warning:
             result["warning"] = warning
+    offer = result.get("archive_offer")
+    if offer:
+        # The page asks this as a question once the session is done: ask the user too.
+        offer["title"] = _hidden(project, offer.get("title"))
+        offer["note"] = (
+            "That was the last session planned for this mini-project and it had all the sessions "
+            "it needs planned. Ask the user whether to archive it (archive_mini_project)."
+        )
     return result
 
 
@@ -1005,6 +1028,54 @@ def update_mini_project(user, arguments):
         raise ToolError(error)
     _commit("Failed to save the mini-project.")
     return {"message": "Mini-project updated.", "mini_projects": _mini_projects(project)}
+
+
+@tool(
+    "archive_mini_project",
+    "Archive one mini-project of a project in new plan mode (ids from get_project): its '# ' "
+    "section moves from the plan to the plan's archive and the mini-project goes, with its "
+    "deadline and session counts. Sessions booked for it stay, for the whole project. Offered "
+    "after its last planned session is marked done - ask the user first.",
+    {"project_id": PROJECT_ID, "mini_project_id": {"type": "integer"}},
+    required=("project_id", "mini_project_id"),
+)
+def archive_mini_project(user, arguments):
+    project = _user_project(user, arguments.get("project_id"))
+    if is_private(project):
+        raise ToolError(PRIVATE_REFUSAL)
+    if not project.is_new_plan_mode:
+        raise ToolError("This project is not in new plan mode.")
+    result = _through(
+        project_routes.archive_project_section,
+        {"mini_project_id": _int(arguments.get("mini_project_id"), "mini_project_id")},
+        project_id=project.id,
+    )
+    if result["ok"]:
+        result["mini_projects"] = _mini_projects(project)
+    return result
+
+
+@tool(
+    "restore_plan_section",
+    "Bring one '# ' section of a project's archived plan (archived_plan in get_project) back "
+    "to the top of its plan. section_index counts the archive's '# ' sections from 0. In new "
+    "plan mode it comes back as the first mini-project, a new one: its old deadline and "
+    "session counts are gone.",
+    {"project_id": PROJECT_ID, "section_index": {"type": "integer"}},
+    required=("project_id", "section_index"),
+)
+def restore_plan_section(user, arguments):
+    project = _user_project(user, arguments.get("project_id"))
+    if is_private(project):
+        raise ToolError(PRIVATE_REFUSAL)
+    result = _through(
+        project_routes.restore_project_section,
+        {"section_index": _int(arguments.get("section_index"), "section_index")},
+        project_id=project.id,
+    )
+    if result["ok"] and project.is_new_plan_mode:
+        result["mini_projects"] = _mini_projects(project)
+    return result
 
 
 @tool(

@@ -230,9 +230,10 @@
             </div>
 
             <div class="dashboard-section">
-                <h2 class="h6 mb-1">Not scheduled{% if unplanned_projects %} <span class="text-muted fw-normal">({{ unplanned_projects|length }})</span>{% endif %}</h2>
-                <p class="text-muted small mb-3">No session planned after today.</p>
-                {% if unplanned_projects %}
+                {% set unplanned_total = unplanned_projects|length + unplanned_mini_projects|length %}
+                <h2 class="h6 mb-1">Not scheduled{% if unplanned_total %} <span class="text-muted fw-normal">({{ unplanned_total }})</span>{% endif %}</h2>
+                <p class="text-muted small mb-3">No session planned after today{% if unplanned_mini_projects %}, or a mini-project with fewer sessions planned than it needs{% endif %}.</p>
+                {% if unplanned_total %}
                     <ul class="unplanned-list">
                         {% for project in unplanned_projects %}
                             <li class="unplanned-item">
@@ -246,6 +247,25 @@
                                     data-plan-session
                                     data-project-id="{{ project.id }}"
                                     data-project-title="{{ project.title }}"
+                                >Plan</button>
+                            </li>
+                        {% endfor %}
+                        {# New plan mode: a mini-project short of planned sessions,
+                           with how many are still to plan. #}
+                        {% for entry in unplanned_mini_projects %}
+                            {% set mini = entry.mini_project %}
+                            <li class="unplanned-item unplanned-item-mini">
+                                <div class="unplanned-item-text">
+                                    <a href="{{ url_for('projects.project_detail', project_id=entry.project.id) }}">{{ entry.project.title }} <span class="unplanned-mini-title{% if entry.project.is_private %} private-plan-heading{% endif %}">› {{ mini.title }}</span></a>
+                                    <span class="text-muted small">{{ entry.missing }} more to plan · {{ mini.sessions_done }} done / {{ mini.sessions_planned }} planned / {{ mini.sessions_needed }} needed</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    data-plan-session
+                                    data-project-id="{{ entry.project.id }}"
+                                    data-mini-project-id="{{ mini.id }}"
+                                    data-project-title="{{ entry.project.title }}"
                                 >Plan</button>
                             </li>
                         {% endfor %}

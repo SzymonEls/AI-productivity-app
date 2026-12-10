@@ -13,6 +13,7 @@ from ..projects.slots import (
     slots_for_date,
     system_health,
     today_local,
+    unscheduled_mini_projects,
     unscheduled_projects,
 )
 from ..inbox.routes import filing_projects, items_for
@@ -90,6 +91,8 @@ def home():
         slot_cards=slot_cards,
         timed_slots=TIMED_SLOTS,
         unplanned_projects=unplanned,
+        # New plan mode: mini-projects with fewer sessions planned than needed.
+        unplanned_mini_projects=unscheduled_mini_projects(current_user.id),
         project_last_session_labels=project_last_session_labels(current_user.id, unplanned),
         health=system_health(current_user.id),
         mood=mood_summary(current_user.id),
