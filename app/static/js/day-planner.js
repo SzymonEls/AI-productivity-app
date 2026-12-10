@@ -445,7 +445,9 @@
         const payload = view.payload;
         if (!slot.is_this_project) return "";
         if (slot.is_reserved && slot.state === "planned") return "reserved";
-        if (payload.mini_project_id && slot.state === "planned" && slot.mini_project_id !== payload.mini_project_id) return "sibling";
+        // Another mini-project's session is grey like any other block taken
+        // by something else; only a reserved one stands out, to be assigned.
+        if (payload.mini_project_id && slot.state === "planned" && slot.mini_project_id !== payload.mini_project_id) return "";
         return slot.state;
     }
 
@@ -523,8 +525,7 @@
             ["is-done", "Done"],
         ];
         if (payload.is_new_plan_mode) keys.push(["is-reserved", "Reserved"]);
-        if (payload.mini_project_id) keys.push(["is-sibling", "Other mini-project"]);
-        keys.push(["is-taken", "Other / task"], ["is-free", "Free"], ["is-deadline", "Deadline"]);
+        keys.push(["is-taken", "Taken"], ["is-free", "Free"], ["is-deadline", "Deadline"], ["is-late", "After deadline"]);
         legend.innerHTML = "";
         keys.forEach(([className, text]) => {
             const item = el("span", "planner-legend-item");
