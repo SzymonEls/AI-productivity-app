@@ -897,9 +897,10 @@ The schema in the code matches the latest migration (`20261209_0044`).
     (`_schedule_window_payload`, up to `PLANNER_MAX_DAYS`): each day with its three blocks as
     bars - free (dashed), taken by anything else (grey, whether another project, a task or
     another mini-project's session: nothing to tell apart while planning), this project's session
-    by state (amber planned, green done, red failed, hatched missed; dashed amber reserved, since
+    by state (amber planned, green done; a failed or missed one grey, since it counts for nothing; dashed amber reserved, since
     a reserved one can still be given to the mini-project) - the deadline (the project's, or the
-    mini-project's) in the schedule's purple with the days after it greyed, and chips above it for the deadline, the
+    mini-project's) in the schedule's purple with the days after it greyed - and so is every day
+    before today without a session of it done - and chips above it for the deadline, the
     next session or done / planned / needed, and the reserved count. Beside it the chosen day's
     blocks with Take / Reserve / Book, Assign here / Unassign, an "Assign to…" select and the ×,
     and under that the sessions and (planning a mini-project) the project's reserved sessions.

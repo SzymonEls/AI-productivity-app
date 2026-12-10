@@ -444,6 +444,9 @@
     function sessionKind(slot) {
         const payload = view.payload;
         if (!slot.is_this_project) return "";
+        // A session that ended without being done - failed, or never ticked
+        // off on a day gone by - counts for nothing: grey like a taken block.
+        if (slot.state === "failed" || slot.state === "missed") return "";
         if (slot.is_reserved && slot.state === "planned") return "reserved";
         // Another mini-project's session is grey like any other block taken
         // by something else; only a reserved one stands out, to be assigned.
@@ -475,6 +478,9 @@
             const free = day.slots.some((slot) => slot.can_take);
             cell.classList.toggle("is-outside", !inMonth);
             cell.classList.toggle("is-past", day.is_past);
+            // A day gone by without a session of this one done is greyed,
+            // like the days after the deadline.
+            cell.classList.toggle("is-lost", day.is_past && kind !== "done");
             cell.classList.toggle("is-today", day.is_today);
             cell.classList.toggle("is-late", day.after_deadline);
             cell.classList.toggle("is-deadline", day.is_deadline);
@@ -525,7 +531,7 @@
             ["is-done", "Done"],
         ];
         if (payload.is_new_plan_mode) keys.push(["is-reserved", "Reserved"]);
-        keys.push(["is-taken", "Taken"], ["is-free", "Free"], ["is-deadline", "Deadline"], ["is-late", "After deadline"]);
+        keys.push(["is-taken", "Taken"], ["is-free", "Free"], ["is-deadline", "Deadline"], ["is-late", "Past / after deadline"]);
         legend.innerHTML = "";
         keys.forEach(([className, text]) => {
             const item = el("span", "planner-legend-item");
