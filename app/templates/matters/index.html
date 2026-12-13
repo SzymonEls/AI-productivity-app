@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "matters/_macros.html" import session_dots, status_badge %}
+{% from "matters/_macros.html" import session_dots, status_badge, postpone_menu %}
 
 {% block title %}Matters{% endblock %}
 
@@ -27,7 +27,7 @@
         {% if diagram %}
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
-                    <h2 class="h6 mb-1">Open matters <span class="text-muted fw-normal">({{ diagram.open_count }})</span>{% if diagram.attention_count %} · <span class="matter-attention-count">{{ diagram.attention_count }} need{{ "s" if diagram.attention_count == 1 }} attention</span>{% endif %}</h2>
+                    <h2 class="h6 mb-1">Open matters <span class="text-muted fw-normal">({{ diagram.open_count - diagram.postponed_count }})</span>{% if diagram.attention_count %} · <span class="matter-attention-count">{{ diagram.attention_count }} need{{ "s" if diagram.attention_count == 1 }} attention</span>{% endif %}{% if diagram.postponed_count %} · <a class="matter-postponed-count" href="#postponed">{{ diagram.postponed_count }} postponed</a>{% endif %}</h2>
                     <p class="text-muted small mb-0">
                         Each matter on the right waits for the one its arrow comes from. A matter is OK when it has
                         enough sessions planned, is postponed to a later day, or waits for another open matter.
@@ -35,6 +35,7 @@
                 </div>
                 <div class="matter-legend"><span class="is-attention">Needs attention</span><span class="is-ok">OK</span><span class="is-done">Done</span></div>
             </div>
+            {% if diagram.nodes %}
             <div class="waiting-diagram-scroll">
                 <div class="waiting-diagram" style="width: {{ diagram.width }}px; height: {{ diagram.height }}px;">
                     <svg class="waiting-diagram-edges" width="{{ diagram.width }}" height="{{ diagram.height }}" viewBox="0 0 {{ diagram.width }} {{ diagram.height }}" aria-hidden="true">
@@ -64,11 +65,51 @@
                     {% endfor %}
                 </div>
             </div>
+            {% else %}
+                <p class="text-muted small mb-0">Every open matter is postponed.</p>
+            {% endif %}
         {% else %}
             <h2 class="h6 mb-1">No open matters</h2>
             <p class="text-muted small mb-0">A matter is one thing to see through: a plan, the sessions it takes and, if it has one, a deadline. Name one above to start.</p>
         {% endif %}
     </section>
+    {% if diagram and diagram.postponed_count %}
+        {# Postponed matters on their own: set aside until the day they come back. #}
+        <section class="dashboard-section matter-postponed" id="postponed">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                <div>
+                    <h2 class="h6 mb-1"><span class="matter-postponed-icon" aria-hidden="true">⏸</span> Postponed <span class="text-muted fw-normal">({{ diagram.postponed_count }})</span></h2>
+                    <p class="text-muted small mb-0">Set aside until the day shown. They ask for nothing till then, and come back into the chains, or to Needs attention, on that day.</p>
+                </div>
+            </div>
+            {% for group_label, group in (("Back within a week", diagram.postponed_soon), ("Later", diagram.postponed_later)) if group %}
+                <h3 class="matter-postponed-group">{{ group_label }}</h3>
+                <ul class="matter-postponed-list">
+                    {% for entry in group %}
+                        <li class="matter-postponed-row">
+                            <div class="matter-postponed-when">
+                                <span class="matter-postponed-day">{{ entry.until }}</span>
+                                <span class="matter-postponed-in">in {{ entry.days }} day{{ "s" if entry.days != 1 }}</span>
+                            </div>
+                            <div class="matter-postponed-main">
+                                <a class="matter-postponed-title" href="{{ entry.url }}">{{ entry.matter.title }}</a>
+                                <div class="matter-postponed-meta">
+                                    {{ session_dots(entry.state) }}
+                                    <span>{{ entry.state.sessions_planned }} of {{ entry.state.sessions_needed }} planned</span>
+                                    {% if entry.matter.session_deadline %}<span>· ⚑ deadline {{ entry.matter.session_deadline.strftime('%a') }} {{ entry.matter.session_deadline.day }} {{ entry.matter.session_deadline.strftime('%b') }}</span>{% endif %}
+                                </div>
+                            </div>
+                            {{ postpone_menu(entry.matter, "matters", today, tomorrow, label="Change") }}
+                            <form method="post" action="{{ url_for('matters.postpone', matter_id=entry.matter.id) }}">
+                                <input type="hidden" name="next" value="matters">
+                                <button type="submit" class="btn btn-outline-primary btn-sm" name="clear" value="1">Bring back now</button>
+                            </form>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endfor %}
+        </section>
+    {% endif %}
 {% elif view == "attention" %}
     <section class="dashboard-section">
         <h2 class="h6 mb-1">Needs attention <span class="text-muted fw-normal">({{ attention|length }})</span></h2>

@@ -277,6 +277,11 @@ def diagram(user_id, today=None):
     root on the left - a matter on its own is a root with no children, one row
     - and each column to the right is one more step of waiting. Chains come
     first, then the matters on their own, those needing attention first.
+
+    A matter postponed to a later day that stands on its own - waiting for
+    nothing, nothing waiting for it - is set aside rather than drawn: it is
+    listed under ``postponed``, by the day it comes back. One that is part of a
+    chain stays in it, since taking it out would break the chain.
     Returns None when there are no open matters.
     """
     today = today or today_local()
@@ -298,6 +303,29 @@ def diagram(user_id, today=None):
             children.setdefault(matter.waiting_for_project_id, []).append(matter)
     for siblings in children.values():
         siblings.sort(key=lambda other: other.title.lower())
+
+    set_aside = sorted(
+        (
+            matter
+            for matter in matters
+            if states[matter.id]["is_postponed"]
+            and matter.waiting_for_project_id not in by_id
+            and matter.id not in children
+        ),
+        key=lambda matter: (matter.postponed_until, matter.title.lower()),
+    )
+    aside_ids = {matter.id for matter in set_aside}
+    everything = [matter for matter in everything if matter.id not in aside_ids]
+    postponed = [
+        {
+            "matter": matter,
+            "state": states[matter.id],
+            "until": day_label(matter.postponed_until),
+            "days": (matter.postponed_until - today).days,
+            "url": url_for("matters.matter_detail", matter_id=matter.id),
+        }
+        for matter in set_aside
+    ]
 
     nodes, placed = [], {}
     cursor = 0
@@ -372,8 +400,12 @@ def diagram(user_id, today=None):
         "edges": edges,
         "node_width": NODE_WIDTH,
         "node_height": NODE_HEIGHT,
-        "width": max(node["x"] for node in nodes) + NODE_WIDTH,
-        "height": max(node["y"] for node in nodes) + NODE_HEIGHT,
+        "width": max((node["x"] for node in nodes), default=0) + NODE_WIDTH,
+        "height": max((node["y"] for node in nodes), default=0) + NODE_HEIGHT,
+        # Coming back within a week, then later: the two groups the list draws.
+        "postponed_soon": [entry for entry in postponed if entry["days"] <= 7],
+        "postponed_later": [entry for entry in postponed if entry["days"] > 7],
+        "postponed_count": len(postponed),
         "open_count": len(matters),
         "attention_count": sum(1 for matter in matters if states[matter.id]["status"] == STATUS_ATTENTION),
     }
