@@ -5437,3 +5437,21 @@ a.matter-tl-title:hover { text-decoration: underline; }
 .matter-done-option { font-weight: 600; }
 .matter-done-hint { color: var(--muted-foreground); font-size: 0.76rem; }
 .matter-done-menu .dropdown-item:disabled .matter-done-option { color: var(--muted-foreground); }
+
+/* The window before Matter done: the sessions it ticks and the ones it deletes. */
+.matter-done-effect-head { margin: 0 0 0.35rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.matter-done-effect-head.is-tick { color: var(--success); }
+.matter-done-effect-head.is-free { color: var(--danger, #dc2626); }
+.matter-done-effect-list { display: grid; gap: 0.3rem; margin: 0 0 0.9rem; padding: 0; list-style: none; font-size: 0.9rem; }
+.matter-done-effect-list li { display: flex; align-items: center; gap: 0.55rem; }
+.matter-done-block {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.matter-done-block.is-tick { background: rgba(22, 163, 74, 0.14); color: var(--success); }
+.matter-done-block.is-free { border: 1.5px dashed rgba(220, 38, 38, 0.55); color: var(--danger, #dc2626); text-decoration: line-through; }
