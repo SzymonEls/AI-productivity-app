@@ -1,0 +1,47 @@
+{# Pieces every matter view draws the same way. #}
+
+{# One dot per session needed: filled for done, half for planned, empty for still to plan. #}
+{%- macro session_dots(state) -%}
+<span class="matter-dots" aria-hidden="true">
+    {%- for index in range(state.sessions_needed) -%}
+        <span class="matter-dot{% if index < state.sessions_done %} is-done{% elif index < state.sessions_planned %} is-planned{% endif %}"></span>
+    {%- endfor -%}
+</span>
+{%- endmacro -%}
+
+{%- macro status_badge(state) -%}
+<span class="matter-status is-{{ state.status }}" title="{{ state.reason }}">{{ state.status_label }}</span>
+{%- endmacro -%}
+
+{%- macro session_count(state) -%}
+<span class="matter-count"><b>{{ state.sessions_done }}</b> done · <span class="{% if not state.has_enough %}is-short{% endif %}">{{ state.sessions_planned }}</span> planned · <b>{{ state.sessions_needed }}</b> needed</span>
+{%- endmacro -%}
+
+{# The Postpone menu: a few days, a week or two, or a day picked. #}
+{%- macro postpone_menu(matter, next_page, today, tomorrow, label="Postpone", cls="btn btn-outline-secondary btn-sm") -%}
+<div class="dropdown">
+    <button type="button" class="{{ cls }}" data-bs-toggle="dropdown" aria-expanded="false">{{ label }}</button>
+    <div class="dropdown-menu dropdown-menu-end matter-postpone-menu">
+        <form method="post" action="{{ url_for('matters.postpone', matter_id=matter.id) }}">
+            <input type="hidden" name="next" value="{{ next_page }}">
+            <button type="submit" class="dropdown-item" name="days" value="1">Until tomorrow</button>
+            <button type="submit" class="dropdown-item" name="days" value="3">For 3 days</button>
+            <button type="submit" class="dropdown-item" name="days" value="7">For a week</button>
+            <button type="submit" class="dropdown-item" name="days" value="14">For two weeks</button>
+        </form>
+        <div class="dropdown-divider"></div>
+        <form method="post" action="{{ url_for('matters.postpone', matter_id=matter.id) }}" class="matter-postpone-date">
+            <input type="hidden" name="next" value="{{ next_page }}">
+            <input type="date" class="form-control form-control-sm" name="until" min="{{ tomorrow.isoformat() }}" required aria-label="Postpone until">
+            <button type="submit" class="btn btn-primary btn-sm">Postpone</button>
+        </form>
+        {% if matter.postponed_until and matter.postponed_until > today %}
+            <div class="dropdown-divider"></div>
+            <form method="post" action="{{ url_for('matters.postpone', matter_id=matter.id) }}">
+                <input type="hidden" name="next" value="{{ next_page }}">
+                <button type="submit" class="dropdown-item" name="clear" value="1">Stop postponing</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{%- endmacro -%}

@@ -35,6 +35,7 @@ def create_app(config_class=Config):
     from .inbox.routes import inbox_bp
     from .integrations.routes import integrations_bp
     from .main.routes import main_bp
+    from .matters.routes import matters_bp
     from .mcp.routes import mcp_bp
     from .mood.routes import mood_bp
     from .projects.routes import projects_bp
@@ -51,6 +52,7 @@ def create_app(config_class=Config):
     app.register_blueprint(inbox_bp)
     app.register_blueprint(tasks_bp)
     app.register_blueprint(mood_bp)
+    app.register_blueprint(matters_bp)
     register_template_context(app)
     register_template_filters(app)
     register_json_error_handlers(app)

@@ -230,6 +230,19 @@ class Project(db.Model):
     # (``ProjectMiniProject``); the last stays a plain list. Switched in the
     # settings, see app/projects/mini_projects.py.
     is_new_plan_mode = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # A matter rather than a project: one thing to see through, with a plan,
+    # a count of sessions it needs and an optional deadline, which is either
+    # OK or needs attention (app/matters/service.py). It is a project row so
+    # its sessions, timer, deadline and waiting are the project's own; the
+    # project lists leave matters out. Marking one done archives it.
+    is_matter = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # A matter's sessions it takes, all told. Unused for a project.
+    sessions_needed = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    # A matter put off: until this day (in CALENDAR_TIMEZONE) it asks for
+    # nothing, so it is OK. None when it is not put off.
+    postponed_until = db.Column(db.Date, nullable=True)
+    # When a matter was marked done (UTC); None while it is open.
+    done_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(
         db.DateTime,

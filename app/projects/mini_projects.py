@@ -331,6 +331,14 @@ def _session_entry(booking, today):
     }
 
 
+def matter_step(matter):
+    """What a matter's block says under its title: "Matter", and its deadline if it has one."""
+    if matter.session_deadline is None:
+        return "Matter"
+    day = matter.session_deadline
+    return f"Matter · deadline {day.strftime('%a')} {day.day} {day.strftime('%b')}"
+
+
 def is_reserved(booking):
     """A session of a project in new plan mode booked for no mini-project yet."""
     project = booking.project if booking is not None else None
@@ -374,6 +382,8 @@ def booking_step(booking):
     None when the booking was made for the whole project - the caller then uses
     the plan's first heading (or a group's members), as before.
     """
+    if booking is not None and booking.project is not None and booking.project.is_matter:
+        return matter_step(booking.project)
     mini = booking.planned_mini_project if booking is not None else None
     if mini is None or booking.project is None or not booking.project.is_new_plan_mode:
         return None
