@@ -198,6 +198,21 @@
                card, because they are about the day and not about any one block of
                it - and the + comes with them, so a note can be written where the
                day is being read. #}
+            {# The matters that need attention - too few sessions planned, not
+               postponed, not waiting - before the day's lines, since each one
+               is a session still to put somewhere. Absent while all are OK. #}
+            {% if matters_attention %}
+                <div class="dashboard-section matter-attention-box">
+                    <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                        <h2 class="h6 mb-0">Matters needing attention <span class="text-muted fw-normal">({{ matters_attention|length }})</span></h2>
+                        <a class="small text-muted" href="{{ url_for('matters.index') }}">All matters →</a>
+                    </div>
+                    {% with attention=matters_attention, next_page="home", tomorrow=tomorrow %}
+                        {% include "matters/_attention_list.html" %}
+                    {% endwith %}
+                </div>
+            {% endif %}
+
             <div class="dashboard-section day-lines-box">
                 <h2 class="h6 mb-0">Calendar &amp; notes</h2>
                 {{ day_notes(day_lines, "day-lines") }}

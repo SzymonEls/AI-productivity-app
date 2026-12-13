@@ -1,0 +1,30 @@
+{# The matters that need attention, each with why, and Postpone and Plan.
+   Shared by the home page's widget and the Matters tab. Needs ``attention``,
+   ``today``, ``tomorrow`` and ``next_page``. #}
+{% from "matters/_macros.html" import session_dots, postpone_menu %}
+{% if attention %}
+    <ul class="matter-attention-list">
+        {% for matter, state in attention %}
+            <li class="matter-attention-row">
+                <div class="matter-attention-main">
+                    <a class="matter-attention-title" href="{{ url_for('matters.matter_detail', matter_id=matter.id) }}">{{ matter.title }}</a>
+                    <div class="matter-attention-why">
+                        {{ session_dots(state) }}
+                        <span class="is-warn">{{ state.reason }}</span>
+                        {% for note in state.notes %}<span>· {{ note }}</span>{% endfor %}
+                    </div>
+                </div>
+                {{ postpone_menu(matter, next_page, today, tomorrow) }}
+                <button
+                    type="button"
+                    class="btn btn-warning btn-sm"
+                    data-plan-session
+                    data-project-id="{{ matter.id }}"
+                    data-project-title="{{ matter.title }}"
+                >Plan</button>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="text-muted small mb-0">Every open matter is OK.</p>
+{% endif %}

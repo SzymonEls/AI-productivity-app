@@ -5012,3 +5012,260 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
 
 /* Not scheduled: a mini-project short of planned sessions, under its project's name. */
 .unplanned-mini-title { color: var(--muted-foreground); font-weight: 600; }
+
+/* ------------------------------------------------------------------ *
+ * Matters: the status badge, session dots, the matter page's timeline,
+ * the Matters tab's diagram and the home page's attention widget.
+ * ------------------------------------------------------------------ */
+.matter-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.1rem 0.55rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.matter-status::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; }
+.matter-status.is-ok { color: var(--success); background: rgba(22, 163, 74, 0.1); border-color: rgba(22, 163, 74, 0.25); }
+.matter-status.is-attention { color: var(--warning); background: rgba(217, 119, 6, 0.1); border-color: rgba(217, 119, 6, 0.3); }
+.matter-status.is-done { color: var(--muted-foreground); background: var(--muted); border-color: var(--border); }
+
+.matter-dots { display: inline-flex; flex-wrap: wrap; gap: 0.22rem; vertical-align: middle; max-width: 9rem; }
+.matter-dot { width: 0.62rem; height: 0.62rem; border: 1.5px solid var(--primary); border-radius: 50%; }
+.matter-dot.is-done { background: var(--primary); }
+.matter-dot.is-planned { background: linear-gradient(90deg, var(--primary) 50%, transparent 50%); }
+.matter-count { color: var(--muted-foreground); font-size: 0.8rem; }
+.matter-count b { color: var(--foreground); font-weight: 600; }
+.matter-count .is-short { color: var(--warning); font-weight: 700; }
+
+.matter-strip { border-left: 4px solid var(--border-strong); }
+.alert-warning.matter-strip { border-left-color: var(--warning); }
+.alert-success.matter-strip { border-left-color: var(--success); }
+.matter-rename { gap: 0.4rem; align-items: center; }
+.matter-rename input { min-width: 16rem; }
+
+/* The plan column: the chain, the plan and the deadline on one line. */
+.matter-tl { position: relative; padding-left: 1.9rem; }
+.matter-tl::before {
+    content: "";
+    position: absolute;
+    top: 0.6rem;
+    bottom: 0.6rem;
+    left: 0.6rem;
+    width: 2px;
+    background: var(--border-strong);
+}
+.matter-tl-item { position: relative; margin-bottom: 0.85rem; }
+.matter-tl-item:last-child { margin-bottom: 0; }
+.matter-tl-node {
+    position: absolute;
+    z-index: 1;
+    top: 0.85rem;
+    left: -1.68rem;
+    width: 0.95rem;
+    height: 0.95rem;
+    border: 2px solid var(--border-strong);
+    border-radius: 50%;
+    background: var(--surface);
+}
+.matter-tl-card { padding: 0.65rem 0.85rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.matter-tl-item.is-chain .matter-tl-card { border-style: dashed; border-width: 1.5px; background: transparent; }
+.matter-tl-item.is-chain .matter-tl-node { border-style: dashed; }
+.matter-tl-item.is-chain.is-done .matter-tl-node { border: 2px solid var(--success); background: var(--success); }
+.matter-tl-item.is-chain.is-done .matter-tl-title { color: var(--muted-foreground); text-decoration: line-through; }
+.matter-tl-item.is-chain.is-blocking .matter-tl-node { border-color: var(--warning); }
+.matter-tl-item.is-chain.is-after .matter-tl-card { opacity: 0.8; }
+.matter-tl-kicker {
+    color: var(--muted-foreground);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.matter-tl-kicker-plan { color: #6366f1; }
+.matter-tl-title { color: var(--foreground); font-size: 0.92rem; font-weight: 600; text-decoration: none; }
+a.matter-tl-title:hover { text-decoration: underline; }
+.matter-tl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+    color: var(--muted-foreground);
+    font-size: 0.78rem;
+}
+.matter-tl-item.is-plan .matter-tl-node {
+    top: 0.95rem;
+    left: -1.78rem;
+    width: 1.15rem;
+    height: 1.15rem;
+    border-color: #6366f1;
+    background: #6366f1;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.18);
+}
+.matter-tl-item.is-plan .matter-tl-card {
+    padding: 0.85rem 1rem 1rem;
+    border-left: 4px solid #6366f1;
+    background: rgba(99, 102, 241, 0.05);
+}
+.matter-plan-strip { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.15rem 0 0.6rem; }
+.matter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--muted-foreground);
+    font-size: 0.76rem;
+}
+.matter-chip b { color: var(--foreground); font-weight: 600; }
+.matter-chip.is-short { border-color: rgba(217, 119, 6, 0.45); }
+.matter-plan-editor { min-height: 2.5rem; }
+.matter-tl-item.is-deadline .matter-tl-node {
+    border-color: var(--deadline-mark);
+    border-radius: 3px;
+    background: var(--deadline-mark);
+    transform: rotate(45deg);
+}
+.matter-tl-item.is-deadline .matter-tl-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border-color: rgba(147, 51, 234, 0.35);
+    background: rgba(147, 51, 234, 0.06);
+}
+.matter-tl-item.is-deadline.is-empty .matter-tl-node { background: var(--surface); }
+.matter-tl-item.is-deadline.is-empty .matter-tl-card { border-style: dashed; border-color: var(--border); background: transparent; }
+.matter-deadline-day { color: var(--deadline-mark); font-weight: 700; }
+
+/* The side column. */
+.matter-rule {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.3rem 0;
+    color: var(--muted-foreground);
+    font-size: 0.85rem;
+}
+.matter-rule-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin-top: 0.05rem;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 50%;
+    color: var(--muted-foreground);
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+.matter-rule.is-met { color: var(--foreground); }
+.matter-rule.is-met .matter-rule-mark { border-color: var(--success); background: var(--success); color: #fff; }
+.matter-session-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--border);
+    font-size: 0.88rem;
+}
+.matter-session-row:first-of-type { border-top: 0; }
+.matter-block {
+    display: inline-grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    margin-right: 0.5rem;
+    border-radius: 0.35rem;
+    background: rgba(217, 119, 6, 0.14);
+    color: var(--slot-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.matter-session-row.is-done { color: var(--muted-foreground); }
+.matter-session-row.is-done .matter-block { background: var(--muted); color: var(--muted-foreground); }
+.matter-stepper { display: inline-flex; align-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.matter-stepper button { width: 1.8rem; height: 1.7rem; border: 0; background: var(--surface-2); color: var(--muted-foreground); }
+.matter-stepper button:disabled { opacity: 0.4; }
+.matter-stepper span { min-width: 1.8rem; color: var(--foreground); font-size: 0.88rem; font-weight: 600; text-align: center; }
+.matter-time-total { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.matter-time-entry {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.3rem 0;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.84rem;
+}
+.matter-time-entry b { color: var(--foreground); font-weight: 600; }
+
+/* The Matters tab. */
+.matter-create input { min-width: 14rem; }
+.matter-attention-count { color: var(--warning); }
+.matter-legend { display: flex; gap: 1rem; color: var(--muted-foreground); font-size: 0.78rem; }
+.matter-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.3rem;
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+.matter-legend .is-attention::before { background: var(--warning); }
+.matter-legend .is-ok::before { background: var(--success); }
+.matter-legend .is-done::before { background: var(--border-strong); }
+.matter-node {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.2rem;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--success);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+    color: var(--foreground);
+    text-decoration: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.matter-node:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); color: var(--foreground); }
+.matter-node.is-ok, .matter-node.is-ok:hover { border-left-color: var(--success); }
+.matter-node.is-attention,
+.matter-node.is-attention:hover {
+    border-left-color: var(--warning);
+    background: linear-gradient(90deg, rgba(217, 119, 6, 0.08), var(--surface) 60%);
+}
+.matter-node.is-done, .matter-node.is-done:hover { border-style: dashed; border-left: 4px solid var(--border-strong); opacity: 0.7; }
+.matter-node.is-done .matter-node-title { text-decoration: line-through; }
+.matter-node-title, .matter-node-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.matter-node-title { font-size: 0.86rem; font-weight: 600; line-height: 1.2; }
+.matter-node-meta { display: flex; align-items: center; gap: 0.4rem; color: var(--muted-foreground); font-size: 0.75rem; }
+.matter-node-meta .matter-dots { flex-wrap: nowrap; }
+.matter-node-meta .matter-dot { width: 0.5rem; height: 0.5rem; border-width: 1.3px; }
+.matter-node.is-attention .matter-node-reason { color: var(--warning); font-weight: 600; }
+.matter-diagram-edge { fill: none; stroke: var(--border-strong); stroke-width: 1.75; }
+.matter-diagram-edge.is-done { stroke-dasharray: 4 4; }
+.matter-diagram-arrowhead { fill: var(--border-strong); }
+
+/* The list of matters needing attention: on Home and on the Matters tab. */
+.matter-attention-box { border-left: 4px solid var(--warning); }
+.matter-attention-list, .matter-done-list { margin: 0; padding: 0; list-style: none; }
+.matter-attention-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.matter-attention-row:first-child { border-top: 0; }
+.matter-attention-main { flex: 1; min-width: 0; }
+.matter-attention-title { color: var(--foreground); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
+.matter-attention-title:hover { text-decoration: underline; }
+.matter-attention-why { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; color: var(--muted-foreground); font-size: 0.78rem; }
+.matter-attention-why .is-warn { color: var(--warning); font-weight: 600; }
+.matter-postpone-menu { min-width: 13rem; }
+.matter-postpone-date { display: flex; gap: 0.4rem; padding: 0.25rem 0.75rem; }

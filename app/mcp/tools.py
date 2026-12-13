@@ -38,12 +38,14 @@ from ..api import routes as api_routes
 from ..extensions import db
 from ..inbox import routes as inbox_routes
 from ..integrations.feeds import events_by_date
+from ..matters import service as matter_service
 from ..models import InboxItem, Project, ProjectDaySlot, ProjectMiniProject, Task
 from ..projects import routes as project_routes
 from ..projects.day_notes import notes_from
 from ..projects.groups import group_heading
 from ..projects.mini_projects import (
     booking_step,
+    matter_step,
     enter_new_plan_mode,
     leave_new_plan_mode,
     serialize_mini_projects,
@@ -77,6 +79,7 @@ from ..time_tracking.service import (
     first_plan_section_title,
     format_duration,
     project_last_session_labels,
+    utc_now,
 )
 
 
@@ -103,7 +106,12 @@ INSTRUCTIONS = (
     "the decisions: propose changes to the plan before making many of them. A project in new "
     "plan mode (is_new_plan_mode) treats every '# ' section of its plan but the last as a "
     "mini-project with its own deadline and sessions; get_project lists them, and a session can "
-    "be booked for one with book_session's mini_project_id."
+    "be booked for one with book_session's mini_project_id. Matters (list_matters) are the "
+    "other kind of work: one thing to see through, with a plan, a 'done when', the number of "
+    "sessions it needs and an optional deadline. A matter is OK when it has enough sessions "
+    "planned (done plus booked from today on), is postponed to a later day, or waits for another "
+    "open matter; otherwise it needs attention, and get_today lists it. Book a matter's sessions "
+    "with book_session, giving its id as project_id; list_projects leaves matters out."
 )
 
 
@@ -241,6 +249,7 @@ def _booking(booking):
     data = {
         "project": _brief(booking.project),
         "step": _hidden(booking.project, mini) if mini else _step(booking.project),
+        "is_matter": bool(booking.project.is_matter),
         "is_done": bool(booking.is_done),
         "is_failed": bool(booking.is_failed),
     }
@@ -354,7 +363,8 @@ PROJECT_ID = {"type": "integer", "description": "A project's id, from list_proje
     "Today at a glance: the three blocks (A, B, C) with the session or task in each, today's "
     "other tasks and the ones left overdue, notes, calendar events, the running timer, how "
     "many thoughts wait in the inbox, and the projects with no next session planned - plus, in "
-    "new plan mode, the mini-projects with fewer sessions planned than they need.",
+    "new plan mode, the mini-projects with fewer sessions planned than they need - and the "
+    "matters that need attention, with why.",
     read_only=True,
 )
 def get_today(user, arguments):
@@ -379,6 +389,9 @@ def get_today(user, arguments):
             }
             for entry in unscheduled_mini_projects(user.id)
         ],
+        "matters_needing_attention": [
+            _matter_summary(matter, state) for matter, state in matter_service.matters_needing_attention(user.id, today)
+        ],
     }
 
 
@@ -391,7 +404,7 @@ def get_today(user, arguments):
     read_only=True,
 )
 def list_projects(user, arguments):
-    query = Project.query.filter_by(user_id=user.id)
+    query = Project.query.filter_by(user_id=user.id, is_matter=False)
     if not arguments.get("include_archived"):
         query = query.filter_by(is_archived=False)
     projects = query.order_by(func.lower(Project.title).asc()).all()
@@ -439,7 +452,7 @@ def get_project(user, arguments):
 def _planned_session(entry):
     data = {"date": entry.slot_date.isoformat(), "weekday": entry.slot_date.strftime("%A"), "slot": entry.slot}
     # Planned for one mini-project (new plan mode) rather than the whole project.
-    if booking_step(entry):
+    if entry.planned_mini_project_id is not None and booking_step(entry):
         data["mini_project_id"] = entry.planned_mini_project_id
     return data
 
@@ -540,7 +553,8 @@ def block_options(user, arguments):
 def _block_option(project, entry):
     option = {
         **_brief(project),
-        "step": _step(project),
+        "is_matter": bool(project.is_matter),
+        "step": matter_step(project) if project.is_matter else _step(project),
         "can_take": entry["can_take"],
         "reason": entry["reason"],
         "deadline_warning": entry["deadline_warning"],
@@ -604,7 +618,7 @@ def _next_session_warning(user, project):
 
 @tool(
     "book_session",
-    "Book a project's session into a block on a day (today or later). Refused with the "
+    "Book a project's (or a matter's) session into a block on a day (today or later). Refused with the "
     "reason when the block is taken or the project already has a session that day; a warning comes back "
     "when the day is past the project's deadline. For a project in new plan mode, give "
     "mini_project_id (from get_project) to book the session for that mini-project; it is still "
@@ -1133,3 +1147,250 @@ def set_project_deadline(user, arguments):
             f"Already booked for {late[0].slot_date.isoformat()} in block {late[0].slot} - after the deadline."
         )
     return result
+
+
+# --- matters ---------------------------------------------------------------------------------
+
+
+MATTER_ID = {"type": "integer", "description": "A matter's id, from list_matters."}
+NULLABLE_DATE = {"type": ["string", "null"], "description": "YYYY-MM-DD, or null for none."}
+
+
+def _user_matter(user, matter_id):
+    matter = Project.query.filter_by(
+        id=_int(matter_id, "matter_id"), user_id=user.id, is_matter=True
+    ).first()
+    if matter is None:
+        raise ToolError("Unknown matter.")
+    return matter
+
+
+def _matter_brief(matter):
+    return {"id": matter.id, "title": matter.title}
+
+
+def _matter_summary(matter, state):
+    """Where a matter stands. Matters are never private, so nothing here is hidden."""
+    data = {
+        **_matter_brief(matter),
+        "status": state["status"],
+        "reason": state["reason"],
+        "sessions_done": state["sessions_done"],
+        "sessions_planned": state["sessions_planned"],
+        "sessions_needed": state["sessions_needed"],
+        "deadline": matter.session_deadline.isoformat() if matter.session_deadline else None,
+        "postponed_until": matter.postponed_until.isoformat() if matter.postponed_until else None,
+        "waiting_for": _matter_brief(matter.waiting_for) if matter.waiting_for is not None else None,
+        "done_at": ensure_utc(matter.done_at).isoformat() if matter.done_at else None,
+    }
+    if state["notes"]:
+        data["notes"] = state["notes"]
+    return data
+
+
+def _optional_day(arguments, name):
+    """A date argument that may be null (cleared); a date in the past is allowed."""
+    if arguments.get(name) in (None, ""):
+        return None
+    return _day(arguments, name)
+
+
+@tool(
+    "list_matters",
+    "Every open matter with where it stands: status (ok, attention or done) and why, sessions "
+    "done / planned / needed, deadline, postponement and the matter it waits for.",
+    {"include_done": {"type": "boolean", "description": "Include the matters marked done too."}},
+    read_only=True,
+)
+def list_matters(user, arguments):
+    matters = matter_service.open_matters(user.id)
+    if arguments.get("include_done"):
+        matters += matter_service.done_matters(user.id)
+    states = matter_service.states_for(matters)
+    return {"matters": [_matter_summary(matter, states[matter.id]) for matter in matters]}
+
+
+@tool(
+    "get_matter",
+    "One matter in full: its status, its Markdown plan, 'done when' (what has to be true to call "
+    "it closed), its sessions booked from today on, the time tracked on it, and its chain - the "
+    "matters before it (what it waits for, and what that waits for) and after it (the matters "
+    "waiting on it).",
+    {"matter_id": MATTER_ID},
+    required=("matter_id",),
+    read_only=True,
+)
+def get_matter(user, arguments):
+    matter = _user_matter(user, arguments.get("matter_id"))
+    before, after = matter_service.chain(matter)
+    states = matter_service.states_for([matter, *before, *after])
+    total_seconds, _ = matter_service.tracked_time(matter, limit=0)
+    data = {
+        **_matter_summary(matter, states[matter.id]),
+        "plan": matter.long_goal or "",
+        "done_when": matter.short_goal or "",
+        "planned_sessions": [
+            _planned_session(entry)
+            for entry in upcoming_bookings(user.id, matter.id)
+            if not entry.is_done and not entry.is_failed
+        ],
+        "tracked": format_duration(total_seconds),
+        "chain_before": [
+            {**_matter_brief(other), "status": states[other.id]["status"]} for other in before
+        ],
+        "chain_after": [
+            {**_matter_brief(other), "status": states[other.id]["status"]} for other in after
+        ],
+    }
+    return {"matter": data}
+
+
+def _sessions_needed(value):
+    if isinstance(value, bool):
+        value = None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = 0
+    if not 1 <= number <= matter_service.SESSIONS_NEEDED_MAX:
+        raise ToolError(f"sessions_needed is 1 to {matter_service.SESSIONS_NEEDED_MAX}.")
+    return number
+
+
+def _matter_title(value):
+    title = (value or "").strip() if isinstance(value, str) else ""
+    if not title:
+        raise ToolError("A matter needs a name.")
+    if len(title) > matter_service.TITLE_MAX_LENGTH:
+        raise ToolError(f"A matter's name is at most {matter_service.TITLE_MAX_LENGTH} characters.")
+    return title
+
+
+def _apply_matter_fields(user, matter, arguments):
+    if "title" in arguments:
+        matter.title = _matter_title(arguments["title"])
+    if "plan" in arguments:
+        matter.long_goal = (arguments["plan"] or "").rstrip()
+    if "done_when" in arguments:
+        matter.short_goal = (arguments["done_when"] or "").strip()
+    if "sessions_needed" in arguments:
+        matter.sessions_needed = _sessions_needed(arguments["sessions_needed"])
+    if "deadline" in arguments:
+        matter.session_deadline = _optional_day(arguments, "deadline")
+        matter.session_deadline_time = None
+        matter.session_deadline_day_before = False
+    if "postponed_until" in arguments:
+        until = _optional_day(arguments, "postponed_until")
+        if until is not None and until <= today_local():
+            raise ToolError("postponed_until has to be a day after today (or null to stop postponing).")
+        matter.postponed_until = until
+    if "waiting_for_matter_id" in arguments:
+        raw = arguments["waiting_for_matter_id"]
+        if raw is None:
+            matter.waiting_for_project_id = None
+        else:
+            target = _user_matter(user, raw)
+            if matter.id is not None and target.id == matter.id:
+                raise ToolError("A matter cannot wait for itself.")
+            if matter.id is not None and matter_service.waits_on(
+                matter.id, target.id, matter_service.waiting_links(user.id)
+            ):
+                raise ToolError(f"{target.title} already waits for {matter.title} - they cannot wait for each other.")
+            matter.waiting_for_project_id = target.id
+        matter.waiting_for_note = ""
+
+
+MATTER_FIELDS = {
+    "title": TEXT,
+    "plan": {"type": "string", "description": "The Markdown plan: to-dos, notes, headings."},
+    "done_when": {"type": "string", "description": "What has to be true to call the matter closed. Optional."},
+    "sessions_needed": {"type": "integer", "description": "How many sessions it takes, all told: 1 to 99."},
+    "deadline": NULLABLE_DATE,
+    "postponed_until": {
+        "type": ["string", "null"],
+        "description": "Put it off until this day (after today): it is OK until then. null stops postponing.",
+    },
+    "waiting_for_matter_id": {
+        "type": ["integer", "null"],
+        "description": "The open matter this one waits for (it is OK while that one is open), or null.",
+    },
+}
+
+
+@tool(
+    "create_matter",
+    "Create a matter. Only the title is required; sessions_needed defaults to 1. Book its "
+    "sessions afterwards with book_session.",
+    MATTER_FIELDS,
+    required=("title",),
+)
+def create_matter(user, arguments):
+    matter = Project(
+        owner=user,
+        title=_matter_title(arguments.get("title")),
+        short_goal="",
+        long_goal="",
+        is_matter=True,
+        is_private=False,
+        sessions_needed=1,
+    )
+    _apply_matter_fields(user, matter, {key: value for key, value in arguments.items() if key != "title"})
+    db.session.add(matter)
+    _commit("Failed to create the matter.")
+    return {"message": "Matter created.", "matter": _matter_summary(matter, matter_service.matter_state(matter))}
+
+
+@tool(
+    "update_matter",
+    "Change a matter: only the fields given change. plan and done_when replace the whole text, so "
+    "read the matter first. Give null to clear deadline, postponed_until or waiting_for_matter_id.",
+    {"matter_id": MATTER_ID, **MATTER_FIELDS},
+    required=("matter_id",),
+)
+def update_matter(user, arguments):
+    matter = _user_matter(user, arguments.get("matter_id"))
+    _apply_matter_fields(user, matter, arguments)
+    _commit("Failed to save the matter.")
+    return {"message": "Matter updated.", "matter": _matter_summary(matter, matter_service.matter_state(matter))}
+
+
+@tool(
+    "set_matter_done",
+    "Mark a matter done (done true) - it leaves the planning, and the matters waiting for it "
+    "stop being OK on that account - or reopen one (done false). Ask the user before marking done.",
+    {"matter_id": MATTER_ID, "done": {"type": "boolean"}},
+    required=("matter_id", "done"),
+)
+def set_matter_done(user, arguments):
+    matter = _user_matter(user, arguments.get("matter_id"))
+    if arguments.get("done"):
+        matter_service.mark_done(matter)
+        message = f"{matter.title} is done."
+    else:
+        matter_service.reopen(matter)
+        message = f"{matter.title} is open again."
+    _commit("Failed to save the matter.")
+    return {"message": message, "matter": _matter_summary(matter, matter_service.matter_state(matter))}
+
+
+@tool(
+    "delete_matter",
+    "Delete a matter and its booked sessions; its tracked time stays. The matters waiting for it "
+    "stop waiting. Ask the user first - marking it done is usually what is meant.",
+    {"matter_id": MATTER_ID},
+    required=("matter_id",),
+    destructive=True,
+)
+def delete_matter(user, arguments):
+    matter = _user_matter(user, arguments.get("matter_id"))
+    for entry in matter.time_entries:
+        if entry.ended_at is None:
+            entry.ended_at = utc_now()
+        entry.project_title_snapshot = matter.title
+    for waiting in matter.waited_on_by:
+        waiting.waiting_for_project_id = None
+        waiting.waiting_for_note = ""
+    title = matter.title
+    db.session.delete(matter)
+    _commit("Failed to delete the matter.")
+    return {"message": f"{title} deleted."}

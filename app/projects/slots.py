@@ -18,7 +18,7 @@ from ..extensions import db
 from ..models import Project, ProjectDaySlot, Task
 from ..time_tracking.service import app_timezone, ensure_utc, tracked_seconds_by_day, utc_now
 from .groups import active_group_member_ids, group_heading, sync_members_with_done
-from .mini_projects import booking_step, credit_session, mini_project_of, serialize_mini_projects
+from .mini_projects import booking_step, credit_session, matter_step, mini_project_of, serialize_mini_projects
 
 
 SLOTS = ("A", "B", "C")
@@ -214,6 +214,9 @@ def clear_past_deadline(project, today=None):
     and the next session done is what puts it away. Its hour does not count:
     the deadline day itself still shows it.
     """
+    # A matter's deadline is part of its timeline and stays, past or not.
+    if project.is_matter:
+        return
     deadline = project.session_deadline
     if deadline is not None and deadline < (today or today_local()):
         project.session_deadline = None
@@ -409,6 +412,9 @@ def is_behind_frequency(booking, today=None):
     session eight days after the last one is late and one seven days after is
     not. Moving a session about is free until it crosses that line.
     """
+    # A matter has no rhythm, only the sessions it needs: never behind.
+    if booking.project is not None and booking.project.is_matter:
+        return False
     gap = frequency_gap(booking, today)
     return gap is not None and gap[0] > allowed_gap_days(booking.project)
 
@@ -700,6 +706,8 @@ def unscheduled_projects(user_id):
         Project.query.filter(
             Project.user_id == user_id,
             Project.is_archived.is_(False),
+            # A matter asks for its sessions in its own widget on the home page.
+            Project.is_matter.is_(False),
             Project.waiting_for_project_id.is_(None),
             Project.id.notin_(planned),
             Project.id.notin_(sorted(active_group_member_ids(user_id))),
@@ -1040,7 +1048,7 @@ def schedule_window(user_id, project_id, days=SCHEDULE_WINDOW_DAYS):
 
 def _block_title(booking):
     """A booked block's name in the planner: "Project · Mini-project" for a mini-project's."""
-    step = booking_step(booking)
+    step = None if booking.project.is_matter else booking_step(booking)
     return f"{booking.project.title} · {step}" if step else booking.project.title
 
 
@@ -1170,8 +1178,9 @@ def slot_candidates(user_id, day, slot):
                 "title": project.title,
                 "plan_heading": group_heading(project)
                 if project.is_group
-                else first_plan_section_title(project.long_goal),
+                else (matter_step(project) if project.is_matter else first_plan_section_title(project.long_goal)),
                 "is_group": bool(project.is_group),
+                "is_matter": bool(project.is_matter),
                 "last_session": labels.get(project.id, ""),
                 "is_starred": bool(project.is_starred),
                 "is_private": bool(project.is_private),

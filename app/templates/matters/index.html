@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "matters/_macros.html" import session_dots, status_badge %}
+
+{% block title %}Matters{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+<section class="dashboard-section dashboard-header-section">
+    <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="h5 mb-0">Your Matters</h1>
+            <nav class="settings-segments project-view-tabs" aria-label="Matters view">
+                <a class="settings-segment {% if view == 'chains' %}is-active{% endif %}" href="{{ url_for('matters.index') }}" {% if view == 'chains' %}aria-current="page"{% endif %}>Chains</a>
+                <a class="settings-segment {% if view == 'attention' %}is-active{% endif %}" href="{{ url_for('matters.index', view='attention') }}" {% if view == 'attention' %}aria-current="page"{% endif %}>Needs attention{% if attention %} <span class="text-muted">{{ attention|length }}</span>{% endif %}</a>
+                <a class="settings-segment {% if view == 'done' %}is-active{% endif %}" href="{{ url_for('matters.index', view='done') }}" {% if view == 'done' %}aria-current="page"{% endif %}>Done</a>
+            </nav>
+        </div>
+        <form class="d-flex gap-2 matter-create" method="post" action="{{ url_for('matters.create_matter') }}">
+            <input type="text" class="form-control" name="title" maxlength="150" placeholder="A new matter…" required aria-label="New matter's name">
+            <button type="submit" class="btn btn-primary text-nowrap">+ New matter</button>
+        </form>
+    </div>
+</section>
+
+{% if view == "chains" %}
+    <section class="dashboard-section">
+        {% if diagram %}
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="h6 mb-1">Open matters <span class="text-muted fw-normal">({{ diagram.open_count }})</span>{% if diagram.attention_count %} · <span class="matter-attention-count">{{ diagram.attention_count }} need{{ "s" if diagram.attention_count == 1 }} attention</span>{% endif %}</h2>
+                    <p class="text-muted small mb-0">
+                        Each matter on the right waits for the one its arrow comes from. A matter is OK when it has
+                        enough sessions planned, is postponed to a later day, or waits for another open matter.
+                    </p>
+                </div>
+                <div class="matter-legend"><span class="is-attention">Needs attention</span><span class="is-ok">OK</span><span class="is-done">Done</span></div>
+            </div>
+            <div class="waiting-diagram-scroll">
+                <div class="waiting-diagram" style="width: {{ diagram.width }}px; height: {{ diagram.height }}px;">
+                    <svg class="waiting-diagram-edges" width="{{ diagram.width }}" height="{{ diagram.height }}" viewBox="0 0 {{ diagram.width }} {{ diagram.height }}" aria-hidden="true">
+                        <defs>
+                            <marker id="matter-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                                <path d="M0 0 10 5 0 10z" class="matter-diagram-arrowhead" />
+                            </marker>
+                        </defs>
+                        {% for edge in diagram.edges %}
+                            <path d="{{ edge.path }}" class="matter-diagram-edge{% if edge.is_done %} is-done{% endif %}" marker-end="url(#matter-arrow)" />
+                        {% endfor %}
+                    </svg>
+                    {% for node in diagram.nodes %}
+                        <a
+                            class="matter-node is-{{ node.status }}"
+                            href="{{ node.url }}"
+                            style="left: {{ node.x }}px; top: {{ node.y }}px; width: {{ diagram.node_width }}px; height: {{ diagram.node_height }}px;"
+                            title="{{ node.title }} — {{ node.state.status_label }}: {{ node.reason }}"
+                        >
+                            <span class="matter-node-title">{{ node.title }}</span>
+                            <span class="matter-node-meta">
+                                {% if node.status != "done" %}{{ session_dots(node.state) }}{% endif %}
+                                <span class="matter-node-reason">{{ node.reason }}</span>
+                                {% if node.deadline and node.status != "done" %}<span>· ⚑ {{ node.deadline }}</span>{% endif %}
+                            </span>
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+        {% else %}
+            <h2 class="h6 mb-1">No open matters</h2>
+            <p class="text-muted small mb-0">A matter is one thing to see through: a plan, the sessions it takes and, if it has one, a deadline. Name one above to start.</p>
+        {% endif %}
+    </section>
+{% elif view == "attention" %}
+    <section class="dashboard-section">
+        <h2 class="h6 mb-1">Needs attention <span class="text-muted fw-normal">({{ attention|length }})</span></h2>
+        <p class="text-muted small mb-3">Fewer sessions planned than needed, not postponed and not waiting for another matter. Plan a session or put it off.</p>
+        {% include "matters/_attention_list.html" %}
+    </section>
+{% else %}
+    <section class="dashboard-section">
+        <h2 class="h6 mb-1">Done <span class="text-muted fw-normal">({{ done|length }})</span></h2>
+        {% if done %}
+            <ul class="matter-done-list">
+                {% for matter in done %}
+                    {% set state = states[matter.id] %}
+                    <li class="matter-attention-row">
+                        <div class="matter-attention-main">
+                            <a class="matter-attention-title" href="{{ url_for('matters.matter_detail', matter_id=matter.id) }}">{{ matter.title }}</a>
+                            <div class="matter-attention-why"><span>{{ state.reason }}</span><span>· {{ state.sessions_done }} session{{ "s" if state.sessions_done != 1 }}</span></div>
+                        </div>
+                        <form method="post" action="{{ url_for('matters.reopen_matter', matter_id=matter.id) }}">
+                            <input type="hidden" name="next" value="matters">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Reopen</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-muted small mb-0">Nothing marked done yet.</p>
+        {% endif %}
+    </section>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/day-planner.js') }}"></script>
+{% endblock %}

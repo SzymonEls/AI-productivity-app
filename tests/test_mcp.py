@@ -708,3 +708,137 @@ class MiniProjectArchiveTests(McpTestCase):
         ).get_json()
         self.assertTrue(archived["ok"], archived)
         self.assertEqual([entry["title"] for entry in archived["project"]["mini_projects"]], ["Prototype"])
+
+
+class MatterTests(McpTestCase):
+    """Matters over MCP: the status rule, the chain, and that they stay out of the projects."""
+
+    def matter(self, **fields):
+        return self.call("create_matter", **{"title": "Renew passport", **fields})["matter"]
+
+    def test_a_new_matter_needs_attention_and_is_listed_in_get_today(self):
+        matter = self.matter(sessions_needed=2, done_when="Passport collected")
+        self.assertEqual((matter["status"], matter["sessions_planned"], matter["sessions_needed"]), ("attention", 0, 2))
+        today = self.call("get_today")
+        self.assertEqual([entry["id"] for entry in today["matters_needing_attention"]], [matter["id"]])
+        # Matters are not projects: not in list_projects, not in Not scheduled.
+        self.assertNotIn(matter["id"], [entry["id"] for entry in today["not_planned"]])
+        self.assertNotIn(matter["id"], [entry["id"] for entry in self.call("list_projects")["projects"]])
+        self.assertEqual(self.call("get_matter", matter_id=matter["id"])["matter"]["done_when"], "Passport collected")
+
+    def test_enough_sessions_planned_makes_it_ok(self):
+        matter = self.matter(sessions_needed=2)
+        day = today_local() + timedelta(days=3)
+        for offset, slot in ((0, "C"), (1, "C")):
+            booked = self.call(
+                "book_session", project_id=matter["id"], date=(day + timedelta(days=offset)).isoformat(), slot=slot
+            )
+            self.assertTrue(booked["ok"], booked)
+        listed = self.call("list_matters")["matters"]
+        self.assertEqual(listed[0]["status"], "ok")
+        self.assertEqual(listed[0]["sessions_planned"], 2)
+        self.assertEqual(len(self.call("get_matter", matter_id=matter["id"])["matter"]["planned_sessions"]), 2)
+
+    def test_a_done_session_counts_and_a_missed_one_does_not(self):
+        matter = self.matter(sessions_needed=2)
+        today = today_local()
+        db.session.add_all(
+            [
+                ProjectDaySlot(user_id=self.user.id, project_id=matter["id"], slot_date=today - timedelta(days=2), slot="A", is_done=True),
+                ProjectDaySlot(user_id=self.user.id, project_id=matter["id"], slot_date=today - timedelta(days=1), slot="A"),
+            ]
+        )
+        db.session.commit()
+        state = self.call("get_matter", matter_id=matter["id"])["matter"]
+        self.assertEqual((state["sessions_done"], state["sessions_planned"], state["status"]), (1, 1, "attention"))
+
+    def test_postponed_to_a_later_day_is_ok_until_then(self):
+        matter = self.matter()
+        refused = self.call("update_matter", matter_id=matter["id"], postponed_until=today_local().isoformat())
+        self.assertFalse(refused["ok"])
+        later = (today_local() + timedelta(days=4)).isoformat()
+        updated = self.call("update_matter", matter_id=matter["id"], postponed_until=later)["matter"]
+        self.assertEqual((updated["status"], updated["postponed_until"]), ("ok", later))
+        self.assertEqual(self.call("get_today")["matters_needing_attention"], [])
+        cleared = self.call("update_matter", matter_id=matter["id"], postponed_until=None)["matter"]
+        self.assertEqual(cleared["status"], "attention")
+
+    def test_waiting_for_an_open_matter_is_ok_and_for_a_done_one_is_not(self):
+        photo = self.matter(title="Get new ID photo")
+        passport = self.matter(waiting_for_matter_id=photo["id"])
+        self.assertEqual(passport["status"], "ok")
+        self.assertEqual(passport["waiting_for"]["id"], photo["id"])
+
+        self.call("set_matter_done", matter_id=photo["id"], done=True)
+        listed = {entry["id"]: entry for entry in self.call("list_matters", include_done=True)["matters"]}
+        self.assertEqual(listed[photo["id"]]["status"], "done")
+        self.assertEqual(listed[passport["id"]]["status"], "attention")
+        # The chain keeps the done one, before.
+        chain = self.call("get_matter", matter_id=passport["id"])["matter"]
+        self.assertEqual([(entry["id"], entry["status"]) for entry in chain["chain_before"]], [(photo["id"], "done")])
+        self.assertEqual(self.call("get_matter", matter_id=photo["id"])["matter"]["chain_after"][0]["id"], passport["id"])
+
+        self.call("set_matter_done", matter_id=photo["id"], done=False)
+        self.assertEqual(self.call("get_matter", matter_id=passport["id"])["matter"]["status"], "ok")
+
+    def test_matters_never_wait_for_each_other_in_a_circle(self):
+        first = self.matter(title="First")
+        second = self.matter(title="Second", waiting_for_matter_id=first["id"])
+        refused = self.call("update_matter", matter_id=first["id"], waiting_for_matter_id=second["id"])
+        self.assertFalse(refused["ok"])
+        self.assertFalse(self.call("update_matter", matter_id=first["id"], waiting_for_matter_id=first["id"])["ok"])
+        # A project is not a matter to wait for.
+        self.assertFalse(self.call("update_matter", matter_id=first["id"], waiting_for_matter_id=self.public.id)["ok"])
+
+    def test_a_deadline_stays_when_a_session_after_it_is_done(self):
+        matter = self.matter(deadline=today_local().isoformat())
+        booked = self.call("book_session", project_id=matter["id"], date=today_local().isoformat(), slot="C")
+        self.assertTrue(booked["ok"], booked)
+        self.call("set_session_state", date=today_local().isoformat(), slot="C", state="done")
+        self.assertEqual(self.call("get_matter", matter_id=matter["id"])["matter"]["deadline"], today_local().isoformat())
+
+    def test_block_options_and_schedule_mark_a_matter(self):
+        matter = self.matter()
+        day = (today_local() + timedelta(days=5)).isoformat()
+        options = self.call("block_options", date=day, slot="A")["options"]
+        offered = next(entry for entry in options if entry["id"] == matter["id"])
+        self.assertTrue(offered["is_matter"])
+        self.call("book_session", project_id=matter["id"], date=day, slot="A")
+        schedule = self.call("get_schedule", start_date=day, end_date=day)
+        session = schedule["days"][0]["blocks"][0]["session"]
+        self.assertTrue(session["is_matter"])
+        self.assertEqual(session["step"], "Matter")
+
+    def test_delete_matter_lets_the_waiting_ones_go(self):
+        first = self.matter(title="First")
+        second = self.matter(title="Second", waiting_for_matter_id=first["id"])
+        self.assertTrue(self.call("delete_matter", matter_id=first["id"])["ok"])
+        self.assertIsNone(self.call("get_matter", matter_id=second["id"])["matter"]["waiting_for"])
+        self.assertFalse(self.call("get_matter", matter_id=first["id"])["ok"])
+
+    def test_the_pages(self):
+        matter = self.matter(title="Kitchen quotes", sessions_needed=2)
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn("Matters needing attention", home)
+        self.assertIn("Kitchen quotes", home)
+        self.assertEqual(self.client.get(f"/matters/{matter['id']}").status_code, 200)
+        # A link to it as a project lands on its own page.
+        redirect = self.client.get(f"/projects/{matter['id']}")
+        self.assertEqual(redirect.status_code, 302)
+        self.assertIn(f"/matters/{matter['id']}", redirect.headers["Location"])
+        for view in ("chains", "attention", "done"):
+            self.assertEqual(self.client.get(f"/matters/?view={view}").status_code, 200)
+        # Kept out of the project pages.
+        projects = self.client.get("/projects/timeline-view").get_data(as_text=True)
+        main = projects[projects.index("<main"):]
+        self.assertNotIn("Kitchen quotes", main)
+
+        saved = self.client.post(f"/matters/{matter['id']}/edit", json={"plan": "- [ ] ask three firms", "sessions_needed": 1})
+        self.assertEqual(saved.status_code, 200, saved.get_data(as_text=True))
+        self.client.post(f"/matters/{matter['id']}/postpone", data={"days": "3", "next": "home"})
+        self.assertNotIn("Matters needing attention", self.client.get("/").get_data(as_text=True))
+        self.client.post(f"/matters/{matter['id']}/done")
+        self.assertIsNotNone(db.session.get(Project, matter["id"]).done_at)

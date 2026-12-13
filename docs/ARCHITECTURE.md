@@ -34,6 +34,7 @@ per day, a timeline, and time tracking. Data lives in SQLite (a single file).
 | [app/mcp/](../app/mcp/) | The MCP server Claude connects to (`/mcp`): the transport and its two credentials (`routes.py`) and the tools with the private-project rule (`tools.py`) - see point 29. |
 | [app/auth/](../app/auth/) | Registration, login, logout, password change, issuing the API token and switching the two MCP credentials on and off. |
 | [app/main/](../app/main/) | Home page (today's A/B/C slots, today's calendar events and day notes, unscheduled projects, health score and mood average, the inbox widget) + PWA files (manifest, service worker). |
+| [app/matters/](../app/matters/) | Matters: the Matters tab, a matter's page and its actions; `service.py` holds the OK / needs attention rule, the chain and the diagram — see point 31. |
 | [app/projects/](../app/projects/) | Projects: CRUD, archiving plan sections, saving the timeline, waiting for another project and its diagram. |
 | [app/time_tracking/](../app/time_tracking/) | Time tracking: `routes.py` + `service.py` (time/timezone logic). |
 | [app/templates/](../app/templates/), [app/static/](../app/static/) | HTML views (Jinja) and CSS/JS. |
@@ -84,6 +85,10 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   `sessions_per_week` (a float above 0 up to 7, default 1 — 0.25 is one session every four
   weeks) is the fewest sessions a week it should get — see point 18.
   `is_new_plan_mode` turns every plan section but the last into a mini-project — see point 30.
+  `is_matter` makes the row a **matter** rather than a project (point 31): `sessions_needed` is how
+  many sessions it takes, `postponed_until` the day before which it asks for nothing, `done_at`
+  when it was marked done (marking it done also sets `is_archived`). For a matter `short_goal` is
+  "done when" and `long_goal` its plan.
 - **ProjectTimeEntry** — a work session for a project (`started_at`/`ended_at`, `description`).
   `project_id` is optional and **has no cascade**: deleting a project orphans the entries instead of deleting them;
   `project_title_snapshot` remembers the project's name ([app/models.py:98-131](../app/models.py#L98-L131)).
@@ -143,7 +148,7 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   and `sessions_needed`. Its sessions done are counted from the done bookings credited to it,
   never stored or set by hand. Cascades from `Project`.
 
-The schema in the code matches the latest migration (`20261209_0044`).
+The schema in the code matches the latest migration (`20261213_0045`).
 
 ## Responsibility boundaries
 
@@ -875,6 +880,44 @@ The schema in the code matches the latest migration (`20261209_0044`).
     `[private]` for a private project) with their sessions, the switch in update_project,
     update_mini_project, book_session's `mini_project_id`, set_session_state's `archive_offer`,
     archive_mini_project and restore_plan_section (both refused for a private project).
+
+31. **A matter is a project row with its own page and its own rule.** Matters
+    (`Project.is_matter`, [app/matters/](../app/matters/)) are meant to replace projects and tasks
+    in time. Being project rows, their sessions are ordinary bookings - the picker offers them,
+    the planner books them, the schedule and the home blocks show them ("Matter", and the
+    deadline) - and their timer, deadline (`session_deadline`) and waiting
+    (`waiting_for_project_id`) are the project's columns. What differs:
+    - **Status** (`matter_state` in [service.py](../app/matters/service.py)): OK when any one of
+      these holds - enough sessions planned (done bookings plus those from today on that are
+      neither done nor failed, at least `sessions_needed`), postponed (`postponed_until` after
+      today), or waiting for another matter that is still open. Otherwise it **needs attention**.
+      Done is a third status. Nothing is stored; it is worked out on every read.
+    - **Kept out of the project lists**: Not scheduled, the Projects tabs (table, timeline,
+      waiting diagram), Archived projects, group members, a project's waiting choices,
+      list_projects over MCP. The switcher still lists them, and `/projects/<id>` of a matter
+      redirects to `/matters/<id>`, so every link to a booking's project lands right. A matter has
+      no rhythm: it is never behind its sessions a week (`is_behind_frequency`, the board's
+      `data-session-gap` is empty), and its deadline is not cleared by a session done after it
+      (`clear_past_deadline`).
+    - **Its page** ([matter_detail.html](../app/templates/matters/matter_detail.html)): the plan
+      column is one timeline - the matters before it in its chain (dashed; done ones struck
+      through), the plan as one block (the project page's block editor, saved through
+      `POST /matters/<id>/edit`), the deadline after it, then the matters waiting on it. The side
+      column has the status with the three conditions, the sessions (needed is a stepper), "Done
+      when" in place of Thoughts, and the time tracked. Mark done archives it; Reopen undoes it.
+    - **Waiting** is matter to matter only, one at most, never in a circle (`waits_on`). Waiting
+      for a matter that is done no longer makes it OK, but the link stays so the chain still reads
+      from its start.
+    - **The Matters tab** (`/matters/`): Chains - every open matter laid out like the Projects
+      page's waiting diagram (`diagram` in service.py), with the done matters an open one still
+      waits behind drawn faded - Needs attention, and Done.
+    - **Home**: "Matters needing attention" sits before Calendar & notes while there is any, each
+      with why, Postpone (a few days, a week or two, or a date) and Plan.
+    - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter`.
+    - **MCP**: list_matters, get_matter (plan, done when, chain, tracked time), create_matter,
+      update_matter, set_matter_done, delete_matter; get_today's `matters_needing_attention`;
+      book_session takes a matter's id; `is_matter` on block options and booked sessions.
+      Matters are never private.
 
 Things not determined (literally "I don't know"):
 - [app/templates/icons.html](../app/templates/icons.html) is not rendered by anything — purpose unknown.
