@@ -1037,3 +1037,22 @@ class MatterTests(McpTestCase):
         self.client.post(f"/matters/{matter['id']}/session-done", data={"done": "0"})
         db.session.refresh(booking)
         self.assertFalse(booking.is_done)
+
+    def test_matter_done_asks_first_which_sessions_change(self):
+        matter = self.matter(title="Car insurance claim", sessions_needed=3)
+        today = today_local()
+        with self.client.session_transaction() as web:
+            web["_user_id"] = self.user.get_id()
+            web["_fresh"] = True
+        # No sessions to change: no question.
+        self.assertNotIn("matterDoneModal", self.client.get(f"/matters/{matter['id']}").get_data(as_text=True))
+
+        later = today + timedelta(days=3)
+        for day in (today, later):
+            self.assertTrue(self.call("book_session", project_id=matter["id"], date=day.isoformat(), slot="C")["ok"])
+        page = self.client.get(f"/matters/{matter['id']}").get_data(as_text=True)
+        self.assertIn('id="matterDoneModal"', page)
+        warning = page[page.index('id="matterDoneModal"'):]
+        self.assertIn("Marked done", warning)
+        self.assertIn("Deleted, blocks freed", warning)
+        self.assertIn(f"{later.strftime('%a')} {later.day} {later.strftime('%b')}", warning)
