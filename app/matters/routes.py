@@ -5,9 +5,9 @@ from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..extensions import db
-from ..models import Project
+from ..models import Project, ProjectDaySlot
 from ..projects.mini_projects import parse_deadline
-from ..projects.slots import today_local, upcoming_bookings
+from ..projects.slots import set_session_done, today_local, upcoming_bookings
 from ..time_tracking.service import active_entry_for_user, app_timezone, ensure_utc, entry_elapsed_seconds, utc_now
 from .service import (
     SESSIONS_NEEDED_MAX,
@@ -136,6 +136,7 @@ def matter_detail(matter_id):
     return render_template(
         "matters/matter_detail.html",
         matter=matter,
+        today_session=ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today).first(),
         state=states[matter.id],
         before=before,
         after=after,
@@ -297,6 +298,20 @@ def mark_matter_done(matter_id):
     ticked, freed = mark_done(matter)
     if _commit("Failed to mark the matter done."):
         flash(done_message(matter, ticked, freed), "success")
+    return _back(matter)
+
+
+@matters_bp.route("/<int:matter_id>/session-done", methods=["POST"])
+@login_required
+def matter_session_done(matter_id):
+    """Tick today's session of the matter done, or open it again; the matter stays open."""
+    matter = _get_user_matter_or_404(matter_id)
+    done = request.form.get("done", "1") not in {"0", "false", "no", "off"}
+    ok, message, _ = set_session_done(current_user.id, matter.id, today_local(), done)
+    if not ok:
+        flash("This matter has no session today.", "warning")
+    elif _commit("Failed to update the session."):
+        flash("Today's session is done." if done else "Today's session is open again.", "success")
     return _back(matter)
 
 

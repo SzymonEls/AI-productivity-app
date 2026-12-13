@@ -5430,3 +5430,10 @@ a.matter-tl-title:hover { text-decoration: underline; }
 .matter-postponed-title:hover { text-decoration: underline; opacity: 1; }
 .matter-postponed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; color: var(--muted-foreground); font-size: 0.78rem; }
 .matter-postponed-meta .matter-dots { opacity: 0.6; }
+
+/* A matter's Mark done menu: today's session, or the whole matter. */
+.matter-done-menu { min-width: 17rem; }
+.matter-done-menu .dropdown-item { display: grid; gap: 0.1rem; white-space: normal; }
+.matter-done-option { font-weight: 600; }
+.matter-done-hint { color: var(--muted-foreground); font-size: 0.76rem; }
+.matter-done-menu .dropdown-item:disabled .matter-done-option { color: var(--muted-foreground); }
