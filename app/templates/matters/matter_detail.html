@@ -129,11 +129,6 @@
                         <span class="matter-tl-node" aria-hidden="true"></span>
                         <div class="matter-tl-card">
                             <div class="matter-tl-kicker matter-tl-kicker-plan">This matter</div>
-                            <div class="matter-plan-strip">
-                                <span class="matter-chip{% if not state.has_enough %} is-short{% endif %}">{{ session_dots(state) }} {{ session_count(state) }}</span>
-                                {% if matter.session_deadline %}<span class="matter-chip">deadline <b>{{ day_label(matter.session_deadline) }}</b></span>{% endif %}
-                                <span class="matter-chip">⏱ <b>{{ tracked_label }}</b></span>
-                            </div>
                             <div class="plan-block-editor matter-plan-editor" data-plan-block-editor></div>
                             <script type="application/json" data-matter-plan>{{ matter.long_goal | tojson }}</script>
                         </div>
