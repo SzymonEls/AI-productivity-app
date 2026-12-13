@@ -269,6 +269,67 @@ def reopen(matter):
     matter.is_archived = False
 
 
+def _set_aside(matters, states, today):
+    """The postponed chain heads and what waits behind them, for the Postponed list.
+
+    Returns ``(entries, ids)``: one entry per head, soonest back first, and the
+    ids of every matter set aside (the heads and their waiting matters).
+    """
+    open_ids = {matter.id for matter in matters}
+    waiting_on = {}
+    for matter in matters:
+        if matter.waiting_for_project_id in open_ids:
+            waiting_on.setdefault(matter.waiting_for_project_id, []).append(matter)
+    for siblings in waiting_on.values():
+        siblings.sort(key=lambda other: other.title.lower())
+
+    heads = sorted(
+        (
+            matter
+            for matter in matters
+            if states[matter.id]["is_postponed"] and matter.waiting_for_project_id not in open_ids
+        ),
+        key=lambda matter: (matter.postponed_until, matter.title.lower()),
+    )
+    entries, ids = [], set()
+    for head in heads:
+        ids.add(head.id)
+        waiting = []
+
+        def walk(matter, depth):
+            for child in waiting_on.get(matter.id, []):
+                if child.id in ids:
+                    continue
+                ids.add(child.id)
+                state = states[child.id]
+                waiting.append(
+                    {
+                        "matter": child,
+                        "state": state,
+                        "depth": depth,
+                        "waits_for": matter.title,
+                        # The row it hangs under names what it waits for. Its own
+                        # postponement says more when it outlasts the head's.
+                        "reason": state["reason"] if state["is_postponed"] else "waits for it",
+                        "url": url_for("matters.matter_detail", matter_id=child.id),
+                    }
+                )
+                walk(child, depth + 1)
+
+        walk(head, 1)
+        entries.append(
+            {
+                "matter": head,
+                "state": states[head.id],
+                "until": day_label(head.postponed_until),
+                "days": (head.postponed_until - today).days,
+                "url": url_for("matters.matter_detail", matter_id=head.id),
+                "waiting": waiting,
+            }
+        )
+    return entries, ids
+
+
 def diagram(user_id, today=None):
     """Every open matter, laid out as the Projects page lays out waiting.
 
@@ -278,24 +339,31 @@ def diagram(user_id, today=None):
     - and each column to the right is one more step of waiting. Chains come
     first, then the matters on their own, those needing attention first.
 
-    A matter postponed to a later day that stands on its own - waiting for
-    nothing, nothing waiting for it - is set aside rather than drawn: it is
-    listed under ``postponed``, by the day it comes back. One that is part of a
-    chain stays in it, since taking it out would break the chain.
+    A matter postponed to a later day that heads its chain - it waits for no
+    open matter - is set aside rather than drawn, together with every open
+    matter waiting behind it: nothing in that chain can move before it comes
+    back. Each is listed under ``postponed`` by the day it comes back, its
+    waiting matters under it (``waiting``, in chain order, with their depth).
+    A postponed matter further down a chain whose head is not postponed stays
+    in the diagram, since taking it out would break the chain.
     Returns None when there are no open matters.
     """
     today = today or today_local()
     matters = open_matters(user_id)
     if not matters:
         return None
-    by_id = {matter.id: matter for matter in matters}
-    for matter in list(matters):
+    states = states_for(matters, today)
+    postponed, aside_ids = _set_aside(matters, states, today)
+    everything_open = [matter for matter in matters if matter.id not in aside_ids]
+
+    by_id = {matter.id: matter for matter in everything_open}
+    for matter in list(everything_open):
         current = matter.waiting_for
         while current is not None and current.is_matter and current.id not in by_id:
             by_id[current.id] = current
             current = current.waiting_for
     everything = list(by_id.values())
-    states = states_for(everything, today)
+    states = {**states, **states_for([matter for matter in everything if matter.id not in states], today)}
 
     children = {}
     for matter in everything:
@@ -303,29 +371,6 @@ def diagram(user_id, today=None):
             children.setdefault(matter.waiting_for_project_id, []).append(matter)
     for siblings in children.values():
         siblings.sort(key=lambda other: other.title.lower())
-
-    set_aside = sorted(
-        (
-            matter
-            for matter in matters
-            if states[matter.id]["is_postponed"]
-            and matter.waiting_for_project_id not in by_id
-            and matter.id not in children
-        ),
-        key=lambda matter: (matter.postponed_until, matter.title.lower()),
-    )
-    aside_ids = {matter.id for matter in set_aside}
-    everything = [matter for matter in everything if matter.id not in aside_ids]
-    postponed = [
-        {
-            "matter": matter,
-            "state": states[matter.id],
-            "until": day_label(matter.postponed_until),
-            "days": (matter.postponed_until - today).days,
-            "url": url_for("matters.matter_detail", matter_id=matter.id),
-        }
-        for matter in set_aside
-    ]
 
     nodes, placed = [], {}
     cursor = 0
@@ -406,6 +451,8 @@ def diagram(user_id, today=None):
         "postponed_soon": [entry for entry in postponed if entry["days"] <= 7],
         "postponed_later": [entry for entry in postponed if entry["days"] > 7],
         "postponed_count": len(postponed),
+        "postponed_waiting_count": sum(len(entry["waiting"]) for entry in postponed),
+        "drawn_count": len(everything_open),
         "open_count": len(matters),
         "attention_count": sum(1 for matter in matters if states[matter.id]["status"] == STATUS_ATTENTION),
     }

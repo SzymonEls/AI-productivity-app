@@ -5379,15 +5379,45 @@ a.matter-tl-title:hover { text-decoration: underline; }
     text-transform: uppercase;
 }
 .matter-postponed-list { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.matter-postponed-item {
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md, 0.6rem);
+    background: var(--muted);
+}
 .matter-postponed-row {
     display: flex;
     align-items: center;
     gap: 0.75rem;
     padding: 0.5rem 0.75rem;
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-md, 0.6rem);
-    background: var(--muted);
 }
+/* The matters waiting behind a postponed one: sub-rows hooked under its title. */
+.matter-postponed-waiting {
+    display: grid;
+    gap: 0.15rem;
+    margin: -0.2rem 0 0;
+    padding: 0 0.75rem 0.55rem calc(0.75rem + 6.5rem + 0.75rem);
+    list-style: none;
+}
+.matter-postponed-waiter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+    padding-left: calc((var(--depth) - 1) * 1.4rem);
+    font-size: 0.84rem;
+}
+.matter-postponed-hook {
+    flex: 0 0 auto;
+    width: 0.85rem;
+    height: 0.75rem;
+    margin-top: -0.45rem;
+    border-left: 1.5px solid var(--border-strong);
+    border-bottom: 1.5px solid var(--border-strong);
+    border-bottom-left-radius: 0.35rem;
+}
+.matter-postponed-waiter-title { color: var(--foreground); font-weight: 500; text-decoration: none; opacity: 0.8; }
+.matter-postponed-waiter-title:hover { text-decoration: underline; opacity: 1; }
+.matter-postponed-waiter .matter-postponed-meta { font-size: 0.76rem; }
 .matter-postponed-when {
     display: grid;
     flex: 0 0 6.5rem;
