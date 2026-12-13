@@ -940,7 +940,11 @@ The schema in the code matches the latest migration (`20261213_0045`).
       `POST /matters/<id>/edit`), the deadline after it, then the matters waiting on it. The side
       column has the status with the three conditions (the plan block itself has no summary
       chips: the side column says it all), the sessions (needed is a stepper), "Done
-      when" in place of Thoughts, and the time tracked. Mark done archives it; Reopen undoes it.
+      when" in place of Thoughts, and the time tracked. Mark done archives it, ticks its
+      session today done (green, "Done", on Home and the schedule - unless it failed) and
+      deletes its sessions on later days, freeing their blocks (`mark_done` in service.py);
+      Reopen undoes the first two, today's session going back to planned. The let-go sessions
+      stay gone.
     - **Waiting** is matter to matter only, one at most, never in a circle (`waits_on`). Waiting
       for a matter that is done no longer makes it OK, but the link stays so the chain still reads
       from its start.

@@ -1391,16 +1391,18 @@ def update_matter(user, arguments):
 
 @tool(
     "set_matter_done",
-    "Mark a matter done (done true) - it leaves the planning, and the matters waiting for it "
-    "stop being OK on that account - or reopen one (done false). Ask the user before marking done.",
+    "Mark a matter done (done true) - it leaves the planning, its session today (if any) is "
+    "ticked done, its sessions on later days are deleted to free their blocks, and the matters "
+    "waiting for it stop being OK on that account - or reopen one (done false), which also "
+    "reopens today's session. Ask the user before marking done.",
     {"matter_id": MATTER_ID, "done": {"type": "boolean"}},
     required=("matter_id", "done"),
 )
 def set_matter_done(user, arguments):
     matter = _user_matter(user, arguments.get("matter_id"))
     if arguments.get("done"):
-        matter_service.mark_done(matter)
-        message = f"{matter.title} is done."
+        ticked, freed = matter_service.mark_done(matter)
+        message = matter_service.done_message(matter, ticked, freed)
     else:
         matter_service.reopen(matter)
         message = f"{matter.title} is open again."
