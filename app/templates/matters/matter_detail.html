@@ -37,9 +37,41 @@
                 data-project-id="{{ matter.id }}"
                 data-project-title="{{ matter.title }}"
             >Plan a session</button>
-            <form method="post" action="{{ url_for('matters.mark_matter_done', matter_id=matter.id) }}">
-                <button type="submit" class="btn btn-success">✓ Mark done</button>
-            </form>
+            {# Two kinds of done: today's session (the matter goes on) or the whole matter. #}
+            <div class="dropdown">
+                <button type="button" class="btn btn-success dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">✓ Mark done</button>
+                <div class="dropdown-menu dropdown-menu-end matter-done-menu">
+                    {% if today_session and today_session.is_done %}
+                        <form method="post" action="{{ url_for('matters.matter_session_done', matter_id=matter.id) }}">
+                            <input type="hidden" name="done" value="0">
+                            <button type="submit" class="dropdown-item">
+                                <span class="matter-done-option">✓ Today's session is done</span>
+                                <span class="matter-done-hint">Click to open it again</span>
+                            </button>
+                        </form>
+                    {% elif today_session and not today_session.is_failed %}
+                        <form method="post" action="{{ url_for('matters.matter_session_done', matter_id=matter.id) }}">
+                            <input type="hidden" name="done" value="1">
+                            <button type="submit" class="dropdown-item">
+                                <span class="matter-done-option">Session done</span>
+                                <span class="matter-done-hint">Today's block {{ today_session.slot }} turns green; the matter stays open</span>
+                            </button>
+                        </form>
+                    {% else %}
+                        <button type="button" class="dropdown-item" disabled>
+                            <span class="matter-done-option">Session done</span>
+                            <span class="matter-done-hint">{{ "Today's session failed" if today_session else "No session today" }}</span>
+                        </button>
+                    {% endif %}
+                    <div class="dropdown-divider"></div>
+                    <form method="post" action="{{ url_for('matters.mark_matter_done', matter_id=matter.id) }}">
+                        <button type="submit" class="dropdown-item">
+                            <span class="matter-done-option">Matter done</span>
+                            <span class="matter-done-hint">Closes it: today's session done, later ones let go</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
         {% else %}
             <form method="post" action="{{ url_for('matters.reopen_matter', matter_id=matter.id) }}">
                 <button type="submit" class="btn btn-outline-secondary">Reopen</button>
