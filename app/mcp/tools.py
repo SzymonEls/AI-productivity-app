@@ -1212,6 +1212,9 @@ def _matter_summary(matter, state):
         "sessions_needed": state["sessions_needed"],
         "deadline": matter.session_deadline.isoformat() if matter.session_deadline else None,
         "postponed_until": matter.postponed_until.isoformat() if matter.postponed_until else None,
+        # Postponed to a day after today: the Matters tab sets such a matter
+        # aside under Postponed unless it is part of a chain.
+        "is_postponed": state["is_postponed"],
         "waiting_for": _matter_brief(matter.waiting_for) if matter.waiting_for is not None else None,
         "done_at": ensure_utc(matter.done_at).isoformat() if matter.done_at else None,
     }

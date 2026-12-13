@@ -5220,20 +5220,6 @@ a.matter-tl-title:hover { text-decoration: underline; }
     border-left: 4px solid #6366f1;
     background: rgba(99, 102, 241, 0.05);
 }
-.matter-plan-strip { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.15rem 0 0.6rem; }
-.matter-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.15rem 0.55rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    color: var(--muted-foreground);
-    font-size: 0.76rem;
-}
-.matter-chip b { color: var(--foreground); font-weight: 600; }
-.matter-chip.is-short { border-color: rgba(217, 119, 6, 0.45); }
 .matter-plan-editor { min-height: 2.5rem; }
 .matter-tl-item.is-deadline .matter-tl-node {
     border-color: var(--deadline-mark);
@@ -5378,3 +5364,39 @@ a.matter-tl-title:hover { text-decoration: underline; }
 .matter-attention-why .is-warn { color: var(--warning); font-weight: 600; }
 .matter-postpone-menu { min-width: 13rem; }
 .matter-postpone-date { display: flex; gap: 0.4rem; padding: 0.25rem 0.75rem; }
+
+/* The Matters tab's Postponed section: matters set aside till a day, kept
+   apart from the chains, by the day they come back. */
+.matter-postponed-count { color: var(--muted-foreground); font-weight: 600; text-decoration: none; }
+.matter-postponed-count:hover { color: var(--foreground); }
+.matter-postponed-icon { color: var(--muted-foreground); }
+.matter-postponed-group {
+    margin: 0.9rem 0 0.4rem;
+    color: var(--muted-foreground);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.matter-postponed-list { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.matter-postponed-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md, 0.6rem);
+    background: var(--muted);
+}
+.matter-postponed-when {
+    display: grid;
+    flex: 0 0 6.5rem;
+    line-height: 1.2;
+}
+.matter-postponed-day { font-weight: 600; font-size: 0.85rem; }
+.matter-postponed-in { color: var(--muted-foreground); font-size: 0.75rem; }
+.matter-postponed-main { flex: 1 1 auto; min-width: 0; }
+.matter-postponed-title { color: var(--foreground); font-weight: 600; text-decoration: none; opacity: 0.85; }
+.matter-postponed-title:hover { text-decoration: underline; opacity: 1; }
+.matter-postponed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; color: var(--muted-foreground); font-size: 0.78rem; }
+.matter-postponed-meta .matter-dots { opacity: 0.6; }

@@ -938,19 +938,25 @@ The schema in the code matches the latest migration (`20261213_0045`).
       column is one timeline - the matters before it in its chain (dashed; done ones struck
       through), the plan as one block (the project page's block editor, saved through
       `POST /matters/<id>/edit`), the deadline after it, then the matters waiting on it. The side
-      column has the status with the three conditions, the sessions (needed is a stepper), "Done
+      column has the status with the three conditions (the plan block itself has no summary
+      chips: the side column says it all), the sessions (needed is a stepper), "Done
       when" in place of Thoughts, and the time tracked. Mark done archives it; Reopen undoes it.
     - **Waiting** is matter to matter only, one at most, never in a circle (`waits_on`). Waiting
       for a matter that is done no longer makes it OK, but the link stays so the chain still reads
       from its start.
     - **The Matters tab** (`/matters/`): Chains - every open matter laid out like the Projects
       page's waiting diagram (`diagram` in service.py), with the done matters an open one still
-      waits behind drawn faded - Needs attention, and Done.
+      waits behind drawn faded - Needs attention, and Done. A matter postponed to a later day
+      that stands on its own (waiting for nothing, nothing waiting for it) is not drawn in the
+      diagram: it is listed under **Postponed** below it, by the day it comes back (within a
+      week, then later), with Change and "Bring back now". One that is part of a chain stays in
+      the diagram, since taking it out would break the chain.
     - **Home**: "Matters needing attention" sits before Calendar & notes while there is any, each
       with why, Postpone (a few days, a week or two, or a date) and Plan.
     - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter`.
     - **MCP**: list_matters, get_matter (plan, done when, chain, tracked time), create_matter,
-      update_matter, set_matter_done, delete_matter; get_today's `matters_needing_attention`;
+      update_matter, set_matter_done, delete_matter (each matter with `is_postponed`, true while
+      `postponed_until` is after today); get_today's `matters_needing_attention`;
       book_session takes a matter's id; `is_matter` on block options and booked sessions.
       Matters are never private.
 
