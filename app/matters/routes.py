@@ -17,6 +17,7 @@ from .service import (
     diagram,
     done_matters,
     duration_label,
+    done_message,
     mark_done,
     matter_state,
     matters_needing_attention,
@@ -293,9 +294,9 @@ def set_waiting_for(matter_id):
 @login_required
 def mark_matter_done(matter_id):
     matter = _get_user_matter_or_404(matter_id)
-    mark_done(matter)
+    ticked, freed = mark_done(matter)
     if _commit("Failed to mark the matter done."):
-        flash(f"{matter.title} is done.", "success")
+        flash(done_message(matter, ticked, freed), "success")
     return _back(matter)
 
 

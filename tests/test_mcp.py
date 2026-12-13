@@ -984,3 +984,32 @@ class MatterTests(McpTestCase):
         self.assertIn("Renew passport", self.client.get("/matters/").get_data(as_text=True).split('id="postponed"')[0])
         self.client.post(f"/matters/{alone['id']}/postpone", data={"clear": "1", "next": "matters"})
         self.assertNotIn('id="postponed"', self.client.get("/matters/").get_data(as_text=True))
+
+    def test_marking_a_matter_done_ticks_today_and_frees_later_blocks(self):
+        matter = self.matter(title="Car insurance claim", sessions_needed=3)
+        today = today_local()
+        later = today + timedelta(days=3)
+        for day, slot in ((today, "C"), (later, "C")):
+            self.assertTrue(self.call("book_session", project_id=matter["id"], date=day.isoformat(), slot=slot)["ok"])
+
+        done = self.call("set_matter_done", matter_id=matter["id"], done=True)
+        self.assertIn("Today's session is ticked off", done["message"])
+        self.assertIn("1 later session let go", done["message"])
+        today_block = self.call("get_schedule", start_date=today.isoformat(), end_date=today.isoformat())
+        session = next(block for block in today_block["days"][0]["blocks"] if block["slot"] == "C")["session"]
+        self.assertTrue(session["is_done"])
+        self.assertIsNone(
+            ProjectDaySlot.query.filter_by(project_id=matter["id"], slot_date=later).first()
+        )
+
+        # The home page draws the block green, Done.
+        with self.client.session_transaction() as web:
+            web["_user_id"] = self.user.get_id()
+            web["_fresh"] = True
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn("slot-card-done", home)
+
+        self.call("set_matter_done", matter_id=matter["id"], done=False)
+        reopened = self.call("get_schedule", start_date=today.isoformat(), end_date=today.isoformat())
+        block = next(block for block in reopened["days"][0]["blocks"] if block["slot"] == "C")
+        self.assertFalse(block["session"]["is_done"])
