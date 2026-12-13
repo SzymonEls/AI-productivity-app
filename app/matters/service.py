@@ -290,18 +290,15 @@ def mark_done(matter, today=None):
     return ticked, len(later)
 
 
-def reopen(matter, today=None):
-    """Open the matter again, and today's session of it with it.
+def reopen(matter):
+    """Open the matter again.
 
-    The other half of ``mark_done``: today's session goes back to planned. The
-    later sessions it let go stay gone - plan them again.
+    Its sessions stay as they are: a session done is still a session done, and
+    today's can be opened again on its own (Mark done > today's session). The
+    later sessions ``mark_done`` let go stay gone - plan them again.
     """
-    today = today or today_local()
     matter.done_at = None
     matter.is_archived = False
-    for booking in ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today, is_done=True).all():
-        booking.is_done = False
-        credit_session(booking)
 
 
 def done_message(matter, ticked, freed):

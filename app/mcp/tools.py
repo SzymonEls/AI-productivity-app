@@ -1393,8 +1393,9 @@ def update_matter(user, arguments):
     "set_matter_done",
     "Mark a matter done (done true) - it leaves the planning, its session today (if any) is "
     "ticked done, its sessions on later days are deleted to free their blocks, and the matters "
-    "waiting for it stop being OK on that account - or reopen one (done false), which also "
-    "reopens today's session. Ask the user before marking done.",
+    "waiting for it stop being OK on that account - or reopen one (done false), which leaves "
+    "its sessions as they are. To tick only today's session, use set_session_state. Ask the "
+    "user before marking done.",
     {"matter_id": MATTER_ID, "done": {"type": "boolean"}},
     required=("matter_id", "done"),
 )
