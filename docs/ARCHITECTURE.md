@@ -945,7 +945,9 @@ The schema in the code matches the latest migration (`20261213_0045`).
       leaves the matter open (`POST /matters/<id>/session-done`, `done` 1 or 0 to open it
       again; greyed when there is no session today or it failed); **Matter done** archives it,
       ticks its session today done unless it failed, and deletes its sessions on later days,
-      freeing their blocks (`mark_done` in service.py). Reopen only reopens the matter: its
+      freeing their blocks (`mark_done` in service.py). When it would change any session, a
+      window lists them first - the ones ticked, the ones deleted - from the same
+      `done_effects` that `mark_done` acts on (`done_warning`). Reopen only reopens the matter: its
       sessions stay as they are, and the let-go ones stay gone.
     - **Waiting** is matter to matter only, one at most, never in a circle (`waits_on`). Waiting
       for a matter that is done no longer makes it OK, but the link stays so the chain still reads

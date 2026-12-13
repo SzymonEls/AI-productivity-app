@@ -269,25 +269,57 @@ def mark_done(matter, today=None):
     ``(ticked, freed)``: how many of today's sessions were ticked, and how many
     later ones were let go. The caller commits.
     """
-    today = today or today_local()
     matter.done_at = datetime.now(timezone.utc)
     matter.is_archived = True
-    ticked = 0
-    for booking in ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today).all():
-        if booking.is_done or booking.is_failed:
-            continue
+    to_tick, to_free = done_effects(matter, today)
+    for booking in to_tick:
         booking.is_done = True
         meet_deadline(booking)
         credit_session(booking)
-        ticked += 1
-    later = ProjectDaySlot.query.filter(
-        ProjectDaySlot.project_id == matter.id,
-        ProjectDaySlot.slot_date > today,
-        ProjectDaySlot.is_done.is_(False),
-    ).all()
-    for booking in later:
+    for booking in to_free:
         db.session.delete(booking)
-    return ticked, len(later)
+    return len(to_tick), len(to_free)
+
+
+def done_effects(matter, today=None):
+    """What marking the matter done would do to its sessions: ``(to_tick, to_free)``.
+
+    Today's sessions neither done nor failed get ticked; the ones on later days
+    not done get deleted. Shared by ``mark_done`` and the warning before it.
+    """
+    today = today or today_local()
+    to_tick = [
+        booking
+        for booking in ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today)
+        .order_by(ProjectDaySlot.slot)
+        .all()
+        if not booking.is_done and not booking.is_failed
+    ]
+    to_free = (
+        ProjectDaySlot.query.filter(
+            ProjectDaySlot.project_id == matter.id,
+            ProjectDaySlot.slot_date > today,
+            ProjectDaySlot.is_done.is_(False),
+        )
+        .order_by(ProjectDaySlot.slot_date, ProjectDaySlot.slot)
+        .all()
+    )
+    return to_tick, to_free
+
+
+def done_warning(matter, today=None):
+    """What to warn about before marking the matter done, or None when no session changes.
+
+    ``{"tick": [...], "free": [...]}``, each entry ``{"day", "slot"}``: today's
+    sessions that will be ticked, and the later ones that will be deleted.
+    """
+    to_tick, to_free = done_effects(matter, today)
+    if not to_tick and not to_free:
+        return None
+    return {
+        "tick": [{"day": day_label(booking.slot_date), "slot": booking.slot} for booking in to_tick],
+        "free": [{"day": day_label(booking.slot_date), "slot": booking.slot} for booking in to_free],
+    }
 
 
 def reopen(matter):
