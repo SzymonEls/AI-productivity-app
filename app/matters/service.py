@@ -24,7 +24,7 @@ from flask import url_for
 
 from ..extensions import db
 from ..models import Project, ProjectDaySlot, ProjectTimeEntry
-from ..projects.slots import today_local
+from ..projects.slots import credit_session, meet_deadline, today_local
 from ..time_tracking.service import app_timezone, ensure_utc, entry_elapsed_seconds
 
 STATUS_OK = "ok"
@@ -259,14 +259,59 @@ def duration_label(seconds):
     return f"{minutes} min"
 
 
-def mark_done(matter):
+def mark_done(matter, today=None):
+    """Close the matter: its session today is ticked done, its later ones let go.
+
+    Marking it done is what finishing it in today's session looks like, so
+    today's blocks of it turn green (``Done``) wherever they show - Home, the
+    schedule - unless they failed. Its sessions on later days have nothing left
+    to do: they are deleted, which frees their blocks. Returns
+    ``(ticked, freed)``: how many of today's sessions were ticked, and how many
+    later ones were let go. The caller commits.
+    """
+    today = today or today_local()
     matter.done_at = datetime.now(timezone.utc)
     matter.is_archived = True
+    ticked = 0
+    for booking in ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today).all():
+        if booking.is_done or booking.is_failed:
+            continue
+        booking.is_done = True
+        meet_deadline(booking)
+        credit_session(booking)
+        ticked += 1
+    later = ProjectDaySlot.query.filter(
+        ProjectDaySlot.project_id == matter.id,
+        ProjectDaySlot.slot_date > today,
+        ProjectDaySlot.is_done.is_(False),
+    ).all()
+    for booking in later:
+        db.session.delete(booking)
+    return ticked, len(later)
 
 
-def reopen(matter):
+def reopen(matter, today=None):
+    """Open the matter again, and today's session of it with it.
+
+    The other half of ``mark_done``: today's session goes back to planned. The
+    later sessions it let go stay gone - plan them again.
+    """
+    today = today or today_local()
     matter.done_at = None
     matter.is_archived = False
+    for booking in ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today, is_done=True).all():
+        booking.is_done = False
+        credit_session(booking)
+
+
+def done_message(matter, ticked, freed):
+    """What marking a matter done says: it is done, and what became of its sessions."""
+    parts = [f"{matter.title} is done."]
+    if ticked:
+        parts.append("Today's session is ticked off.")
+    if freed:
+        parts.append(f"{freed} later session{'s' if freed != 1 else ''} let go.")
+    return " ".join(parts)
 
 
 def _set_aside(matters, states, today):
