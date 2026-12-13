@@ -947,10 +947,13 @@ The schema in the code matches the latest migration (`20261213_0045`).
     - **The Matters tab** (`/matters/`): Chains - every open matter laid out like the Projects
       page's waiting diagram (`diagram` in service.py), with the done matters an open one still
       waits behind drawn faded - Needs attention, and Done. A matter postponed to a later day
-      that stands on its own (waiting for nothing, nothing waiting for it) is not drawn in the
-      diagram: it is listed under **Postponed** below it, by the day it comes back (within a
-      week, then later), with Change and "Bring back now". One that is part of a chain stays in
-      the diagram, since taking it out would break the chain.
+      that heads its chain (it waits for no open matter) is not drawn in the diagram, and neither
+      is any open matter waiting behind it: nothing in that chain can move before it comes back.
+      Each is listed under **Postponed** below the diagram, by the day it comes back (within a
+      week, then later), with Change and "Bring back now", and the matters waiting behind it as
+      sub-rows under it, indented by depth, saying only "waits for it" (or their own
+      postponement, when it outlasts the head's). A postponed matter further down a chain whose
+      head is not postponed stays in the diagram, since taking it out would break the chain.
     - **Home**: "Matters needing attention" sits before Calendar & notes while there is any, each
       with why, Postpone (a few days, a week or two, or a date) and Plan.
     - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter`.

@@ -953,28 +953,34 @@ class MatterTests(McpTestCase):
         self.client.post(f"/matters/{matter['id']}/done")
         self.assertIsNotNone(db.session.get(Project, matter["id"]).done_at)
 
-    def test_the_matters_tab_sets_postponed_ones_aside_unless_in_a_chain(self):
+    def test_the_matters_tab_sets_postponed_chains_aside(self):
         later = (today_local() + timedelta(days=10)).isoformat()
         alone = self.matter(title="Dentist crown", postponed_until=later)
-        first = self.matter(title="Get new ID photo", postponed_until=later)
-        self.matter(title="Renew passport", waiting_for_matter_id=first["id"])
-        self.matter(title="Tax return")
+        head = self.matter(title="Get new ID photo", postponed_until=later)
+        self.matter(title="Renew passport", waiting_for_matter_id=head["id"])
+        tax = self.matter(title="Tax return")
+        self.matter(title="Pay the tax", waiting_for_matter_id=tax["id"], postponed_until=later)
         with self.client.session_transaction() as session:
             session["_user_id"] = self.user.get_id()
             session["_fresh"] = True
         page = self.client.get("/matters/").get_data(as_text=True)
         self.assertIn('id="postponed"', page)
-        self.assertIn("1 postponed", page)
+        self.assertIn("2 postponed", page)
+        self.assertIn("1 waiting behind them", page)
         postponed = page[page.index('id="postponed"'):]
         chains = page[page.index("<main") : page.index('id="postponed"')]
-        # On its own: under Postponed, not in the diagram.
-        self.assertIn("Dentist crown", postponed)
-        self.assertNotIn("Dentist crown", chains)
-        # In a chain: stays in the diagram.
-        self.assertIn("Get new ID photo", chains)
-        self.assertNotIn("Get new ID photo", postponed)
+        # On its own, or heading its chain: under Postponed, with what waits for it.
+        for title in ("Dentist crown", "Get new ID photo", "Renew passport"):
+            self.assertIn(title, postponed)
+            self.assertNotIn(title, chains)
+        self.assertIn("waits for it", postponed)
+        # Further down a chain whose head is not postponed: stays in the diagram.
+        self.assertIn("Pay the tax", chains)
+        self.assertNotIn("Pay the tax", postponed)
         self.assertIn(f'/matters/{alone["id"]}/postpone', postponed)
         self.assertIn("Bring back now", postponed)
 
+        self.client.post(f"/matters/{head['id']}/postpone", data={"clear": "1", "next": "matters"})
+        self.assertIn("Renew passport", self.client.get("/matters/").get_data(as_text=True).split('id="postponed"')[0])
         self.client.post(f"/matters/{alone['id']}/postpone", data={"clear": "1", "next": "matters"})
         self.assertNotIn('id="postponed"', self.client.get("/matters/").get_data(as_text=True))
