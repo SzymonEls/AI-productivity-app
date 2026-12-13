@@ -1009,7 +1009,31 @@ class MatterTests(McpTestCase):
         home = self.client.get("/").get_data(as_text=True)
         self.assertIn("slot-card-done", home)
 
+        # Reopening leaves the sessions as they are.
         self.call("set_matter_done", matter_id=matter["id"], done=False)
         reopened = self.call("get_schedule", start_date=today.isoformat(), end_date=today.isoformat())
         block = next(block for block in reopened["days"][0]["blocks"] if block["slot"] == "C")
-        self.assertFalse(block["session"]["is_done"])
+        self.assertTrue(block["session"]["is_done"])
+
+    def test_the_matter_page_ticks_todays_session_without_closing_the_matter(self):
+        matter = self.matter(title="Car insurance claim", sessions_needed=3)
+        today = today_local()
+        with self.client.session_transaction() as web:
+            web["_user_id"] = self.user.get_id()
+            web["_fresh"] = True
+        page = self.client.get(f"/matters/{matter['id']}").get_data(as_text=True)
+        self.assertIn("No session today", page)
+        self.assertIn("Matter done", page)
+
+        self.assertTrue(self.call("book_session", project_id=matter["id"], date=today.isoformat(), slot="C")["ok"])
+        self.assertIn("Today's block C turns green", self.client.get(f"/matters/{matter['id']}").get_data(as_text=True))
+        self.client.post(f"/matters/{matter['id']}/session-done", data={"done": "1"})
+        booking = ProjectDaySlot.query.filter_by(project_id=matter["id"], slot_date=today).one()
+        self.assertTrue(booking.is_done)
+        self.assertIsNone(db.session.get(Project, matter["id"]).done_at)
+        self.assertIn("slot-card-done", self.client.get("/").get_data(as_text=True))
+        self.assertIn("✓ Today's session is done", self.client.get(f"/matters/{matter['id']}").get_data(as_text=True))
+
+        self.client.post(f"/matters/{matter['id']}/session-done", data={"done": "0"})
+        db.session.refresh(booking)
+        self.assertFalse(booking.is_done)
