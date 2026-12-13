@@ -204,6 +204,7 @@ def member_choices(group):
             Project.id != group.id,
             Project.is_archived.is_(False),
             Project.is_group.is_(False),
+            Project.is_matter.is_(False),
             db.or_(Project.group_id.is_(None), Project.group_id != group.id),
         )
         .order_by(func.lower(Project.title).asc())

@@ -177,7 +177,8 @@ def _block_warn(booking):
         "is_problematic": bool(booking.project.is_problematic),
         "warn_level": warn_level(booking),
         "warn_title": warn_title(booking),
-        "session_gap": f"{allowed_gap_days(booking.project):g}",
+        # Empty for a matter, which has no rhythm: the board then never flags it.
+        "session_gap": "" if booking.project.is_matter else f"{allowed_gap_days(booking.project):g}",
         "sessions_per_week": f"{booking.project.sessions_per_week or 1:g}",
         "session_before": session_before,
         "session_before_is_creation": is_creation,
@@ -575,7 +576,7 @@ def timeline_view():
 
     if view == "all":
         projects = (
-            Project.query.filter_by(user_id=current_user.id, is_archived=False)
+            Project.query.filter_by(user_id=current_user.id, is_archived=False, is_matter=False)
             .order_by(func.lower(Project.title).asc())
             .all()
         )
@@ -588,7 +589,7 @@ def timeline_view():
         )
 
     projects = (
-        Project.query.filter_by(user_id=current_user.id, is_archived=False)
+        Project.query.filter_by(user_id=current_user.id, is_archived=False, is_matter=False)
         .order_by(func.lower(Project.title).asc())
         .all()
     )
@@ -715,8 +716,9 @@ def _waiting_diagram(user_id):
     Returns None when no project is waiting for anything.
     """
 
+    # Matters wait for matters, and have a diagram of their own on the Matters tab.
     projects = (
-        Project.query.filter_by(user_id=user_id)
+        Project.query.filter_by(user_id=user_id, is_matter=False)
         .order_by(func.lower(Project.title).asc())
         .all()
     )
@@ -1499,7 +1501,7 @@ def toggle_group_member_done(project_id, member_id):
 @login_required
 def archived_projects():
     projects = (
-        Project.query.filter_by(user_id=current_user.id, is_archived=True)
+        Project.query.filter_by(user_id=current_user.id, is_archived=True, is_matter=False)
         .order_by(func.lower(Project.title).asc())
         .all()
     )
@@ -1577,7 +1579,9 @@ def _waiting_for_choices(project):
     """
     links = _waiting_for_by_id(project.user_id)
     candidates = (
-        Project.query.filter(Project.user_id == project.user_id, Project.id != project.id)
+        Project.query.filter(
+            Project.user_id == project.user_id, Project.id != project.id, Project.is_matter.is_(False)
+        )
         .order_by(func.lower(Project.title).asc())
         .all()
     )
@@ -1917,7 +1921,7 @@ def create_project():
 def _group_choices():
     """The projects a new group can be made of: active ones that are not groups."""
     return (
-        Project.query.filter_by(user_id=current_user.id, is_archived=False, is_group=False)
+        Project.query.filter_by(user_id=current_user.id, is_archived=False, is_group=False, is_matter=False)
         .order_by(func.lower(Project.title).asc())
         .all()
     )
@@ -1927,6 +1931,10 @@ def _group_choices():
 @login_required
 def project_detail(project_id):
     project = _get_user_project_or_404(project_id)
+    # Every link to a project - a block, the switcher, the running timer - may
+    # name a matter, which has a page of its own.
+    if project.is_matter:
+        return redirect(url_for("matters.matter_detail", matter_id=project.id, **request.args))
     # A plan changed somewhere that does not sync (an older client, a tool)
     # lines its mini-projects up here, before the strips are drawn.
     if sync_mini_projects(project):

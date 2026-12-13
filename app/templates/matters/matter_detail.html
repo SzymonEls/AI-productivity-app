@@ -1,0 +1,448 @@
+{% extends "base.html" %}
+{% from "matters/_macros.html" import session_dots, status_badge, session_count, postpone_menu %}
+
+{% block title %}{{ matter.title }}{% endblock %}
+
+{% block content %}
+{% set is_done = state.status == "done" %}
+<header class="project-detail-header mb-4">
+    <div class="project-detail-heading min-w-0">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="project-detail-title mb-0" data-matter-title>{{ matter.title }}</h1>
+            <form class="d-none matter-rename" data-matter-rename>
+                <input type="text" class="form-control" value="{{ matter.title }}" maxlength="150" required aria-label="Matter name">
+                <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-matter-rename-cancel>Cancel</button>
+            </form>
+            {{ status_badge(state) }}
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-matter-rename-open>Rename</button>
+        </div>
+        <p class="text-muted mb-0 mt-1">Matter · opened {{ matter.created_at.strftime("%-d %b %Y") }}</p>
+    </div>
+    <div class="project-detail-actions">
+        {% if not is_done %}
+            <button
+                type="button"
+                class="btn btn-primary"
+                data-matter-timer
+                data-running="{{ 1 if timer_running else 0 }}"
+                data-seconds="{{ timer_seconds }}"
+                data-start-url="{{ url_for('time_tracking.start_project_timer', project_id=matter.id) }}"
+                data-stop-url="{{ url_for('time_tracking.pause_project_timer', project_id=matter.id) }}"
+            >{% if timer_running %}Stop timer <span data-matter-timer-clock></span>{% else %}Track time{% endif %}</button>
+            <button
+                type="button"
+                class="btn {% if state.status == 'attention' %}btn-warning{% else %}btn-outline-secondary{% endif %}"
+                data-plan-session
+                data-project-id="{{ matter.id }}"
+                data-project-title="{{ matter.title }}"
+            >Plan a session</button>
+            <form method="post" action="{{ url_for('matters.mark_matter_done', matter_id=matter.id) }}">
+                <button type="submit" class="btn btn-success">✓ Mark done</button>
+            </form>
+        {% else %}
+            <form method="post" action="{{ url_for('matters.reopen_matter', matter_id=matter.id) }}">
+                <button type="submit" class="btn btn-outline-secondary">Reopen</button>
+            </form>
+        {% endif %}
+        <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">⋯</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#matterWaitingModal">{{ "Change what it waits for" if matter.waiting_for else "Waiting for…" }}</button></li>
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#matterDeadlineModal">{{ "Change deadline" if matter.session_deadline else "Deadline…" }}</button></li>
+                <li><a class="dropdown-item" href="{{ url_for('matters.index') }}">All matters</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form method="post" action="{{ url_for('matters.delete_matter', matter_id=matter.id) }}">
+                        <button type="submit" class="dropdown-item text-danger" onclick="return confirm('Delete this matter? Its booked sessions go with it.');">Delete matter</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</header>
+
+<div class="d-none mb-3" data-inline-alert></div>
+
+{% if is_done %}
+    <div class="alert alert-success matter-strip">
+        ✓ This matter is done ({{ state.reason }}). It is out of the planning; reopen it to plan it again.
+    </div>
+{% endif %}
+{% if matter.waiting_for %}
+    {% set blocker_done = matter.waiting_for.done_at is not none or matter.waiting_for.is_archived %}
+    <div class="alert {% if blocker_done %}alert-secondary{% else %}alert-warning{% endif %} matter-strip d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>
+            {% if blocker_done %}
+                Waited for <a href="{{ url_for('projects.project_detail', project_id=matter.waiting_for.id) }}"><b>{{ matter.waiting_for.title }}</b></a>, which is done now — this matter is up next.
+            {% else %}
+                Waiting for <a href="{{ url_for('projects.project_detail', project_id=matter.waiting_for.id) }}"><b>{{ matter.waiting_for.title }}</b></a> — this matter counts as OK until that one is done.
+            {% endif %}
+        </span>
+        <span class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#matterWaitingModal">Change</button>
+            <form method="post" action="{{ url_for('matters.set_waiting_for', matter_id=matter.id) }}">
+                <input type="hidden" name="matter_id" value="">
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Stop waiting</button>
+            </form>
+        </span>
+    </div>
+{% endif %}
+
+{% macro chain_item(other, kicker, position) %}
+    {% set other_state = states[other.id] %}
+    <div class="matter-tl-item is-chain is-{{ position }}{% if other_state.status == 'done' %} is-done{% endif %}{% if other.id == matter.waiting_for_project_id and other_state.status != 'done' %} is-blocking{% endif %}">
+        <span class="matter-tl-node" aria-hidden="true"></span>
+        <div class="matter-tl-card">
+            <div class="matter-tl-kicker">{{ kicker }}{% if other_state.status == 'done' %} · done{% endif %}</div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a class="matter-tl-title" href="{{ url_for('matters.matter_detail', matter_id=other.id) }}">{{ other.title }}</a>
+                {% if other_state.status != 'done' %}{{ status_badge(other_state) }}{% endif %}
+            </div>
+            <div class="matter-tl-meta">
+                {% if other_state.status != 'done' %}{{ session_dots(other_state) }}{% endif %}
+                <span>{{ other_state.reason }}</span>
+                {% if other.session_deadline and other_state.status != 'done' %}<span>· deadline {{ day_label(other.session_deadline) }}</span>{% endif %}
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+<div class="project-detail-body">
+    <div class="project-plan-col">
+        <section class="card shadow-sm project-plan-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                    <div>
+                        <h2 class="h4 mb-0">Plan</h2>
+                        <p class="text-muted small mb-0">The chain this matter is part of, its plan, and its deadline.</p>
+                    </div>
+                    <span class="plan-save-status" data-plan-save-status aria-live="polite"></span>
+                </div>
+
+                <div class="matter-tl">
+                    {% for other in before %}
+                        {{ chain_item(other, "Before" if other.id != matter.waiting_for_project_id else "Before · this matter waits for it", "before") }}
+                    {% endfor %}
+
+                    <div class="matter-tl-item is-plan">
+                        <span class="matter-tl-node" aria-hidden="true"></span>
+                        <div class="matter-tl-card">
+                            <div class="matter-tl-kicker matter-tl-kicker-plan">This matter</div>
+                            <div class="matter-plan-strip">
+                                <span class="matter-chip{% if not state.has_enough %} is-short{% endif %}">{{ session_dots(state) }} {{ session_count(state) }}</span>
+                                {% if matter.session_deadline %}<span class="matter-chip">deadline <b>{{ day_label(matter.session_deadline) }}</b></span>{% endif %}
+                                <span class="matter-chip">⏱ <b>{{ tracked_label }}</b></span>
+                            </div>
+                            <div class="plan-block-editor matter-plan-editor" data-plan-block-editor></div>
+                            <script type="application/json" data-matter-plan>{{ matter.long_goal | tojson }}</script>
+                        </div>
+                    </div>
+
+                    <div class="matter-tl-item is-deadline{% if not matter.session_deadline %} is-empty{% endif %}">
+                        <span class="matter-tl-node" aria-hidden="true"></span>
+                        <div class="matter-tl-card">
+                            <div>
+                                <div class="matter-tl-kicker">Deadline</div>
+                                {% if matter.session_deadline %}
+                                    {% set days_left = (matter.session_deadline - today).days %}
+                                    <span class="matter-deadline-day">{{ day_label(matter.session_deadline) }} {{ matter.session_deadline.year }}</span>
+                                    <span class="text-muted small">· {% if days_left == 0 %}today{% elif days_left > 0 %}in {{ days_left }} day{{ "s" if days_left != 1 }}{% else %}{{ -days_left }} day{{ "s" if days_left != -1 }} ago{% endif %}</span>
+                                {% else %}
+                                    <span class="text-muted small">No deadline.</span>
+                                {% endif %}
+                            </div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#matterDeadlineModal">{{ "Change" if matter.session_deadline else "Set a deadline" }}</button>
+                        </div>
+                    </div>
+
+                    {% for other in after %}
+                        {{ chain_item(other, "After · waits for this matter" if other.waiting_for_project_id == matter.id else "After", "after") }}
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="project-meta-col">
+        <section class="card shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h2 class="h5 mb-0">Status</h2>
+                    {{ status_badge(state) }}
+                </div>
+                {% if is_done %}
+                    <p class="text-muted small mb-0">Done matters ask for nothing.</p>
+                {% else %}
+                    <p class="text-muted small mb-2">A matter is OK when any one of these holds. Otherwise it needs attention and shows on Home.</p>
+                    <div class="matter-rule{% if state.has_enough %} is-met{% endif %}">
+                        <span class="matter-rule-mark">{% if state.has_enough %}✓{% else %}{{ state.sessions_planned }}{% endif %}</span>
+                        <span>Enough sessions planned — <b>{{ state.sessions_planned }} of {{ state.sessions_needed }}</b></span>
+                    </div>
+                    <div class="matter-rule{% if state.waiting_for %} is-met{% endif %}">
+                        <span class="matter-rule-mark">{% if state.waiting_for %}✓{% else %}–{% endif %}</span>
+                        <span>{% if state.waiting_for %}Waiting for <b>{{ state.waiting_for.title }}</b>{% else %}Waiting for another open matter{% endif %}</span>
+                    </div>
+                    <div class="matter-rule{% if state.is_postponed %} is-met{% endif %}">
+                        <span class="matter-rule-mark">{% if state.is_postponed %}✓{% else %}–{% endif %}</span>
+                        <span class="flex-grow-1">{% if state.is_postponed %}Postponed until <b>{{ day_label(matter.postponed_until) }}</b>{% else %}Postponed until a later day{% endif %}</span>
+                        {{ postpone_menu(matter, "matter", today, tomorrow, label="Postpone…", cls="btn btn-link btn-sm p-0") }}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card shadow-sm planned-sessions-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h2 class="h5 mb-0">Sessions</h2>
+                    <span class="d-flex align-items-center gap-2 small text-muted">needed
+                        <span class="matter-stepper" data-sessions-needed="{{ matter.sessions_needed }}">
+                            <button type="button" data-sessions-step="-1" aria-label="One session fewer" {% if matter.sessions_needed <= 1 %}disabled{% endif %}>−</button>
+                            <span>{{ matter.sessions_needed }}</span>
+                            <button type="button" data-sessions-step="1" aria-label="One session more" {% if matter.sessions_needed >= sessions_needed_max %}disabled{% endif %}>+</button>
+                        </span>
+                    </span>
+                </div>
+                <div class="mb-2">{{ session_count(state) }}</div>
+                {% set planned = upcoming_sessions | rejectattr("is_done") | rejectattr("is_failed") | list %}
+                {% for booking in done_sessions %}
+                    <div class="matter-session-row is-done"><span><span class="matter-block">{{ booking.slot }}</span>{{ day_label(booking.slot_date) }}</span><span>✓ done</span></div>
+                {% endfor %}
+                {% for booking in planned %}
+                    <div class="matter-session-row"><span><span class="matter-block">{{ booking.slot }}</span>{{ "Today" if booking.slot_date == today else day_label(booking.slot_date) }}</span><span class="text-muted small">planned</span></div>
+                {% endfor %}
+                {% if not done_sessions and not planned %}
+                    <p class="planned-sessions-empty mb-0">Nothing booked yet.</p>
+                {% endif %}
+                {% if not is_done %}
+                    <button type="button" class="btn btn-outline-secondary btn-sm mt-2 w-100" data-plan-session data-project-id="{{ matter.id }}" data-project-title="{{ matter.title }}">+ Plan a session</button>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+                    <h2 class="h5 mb-0">Done when</h2>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-done-when-edit>Edit</button>
+                </div>
+                <div data-done-when-display>
+                    {% if matter.short_goal %}
+                        <p class="mb-0 preserve-lines">{{ matter.short_goal }}</p>
+                    {% else %}
+                        <p class="text-muted small mb-0">Optional — what has to be true to call this matter closed.</p>
+                    {% endif %}
+                </div>
+                <form class="d-none" data-done-when-form>
+                    <textarea class="form-control mb-2" rows="3" placeholder="What has to be true to call this matter closed">{{ matter.short_goal }}</textarea>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-done-when-cancel>Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-2">Time tracked</h2>
+                <div class="matter-time-total">{{ tracked_label }}</div>
+                <p class="text-muted small mb-2">in {{ entry_count }} entr{{ "y" if entry_count == 1 else "ies" }}</p>
+                {% for entry in time_entries %}
+                    <div class="matter-time-entry"><span>{{ entry.day }}</span><b>{{ entry.label }}</b></div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="modal fade" id="matterWaitingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ url_for('matters.set_waiting_for', matter_id=matter.id) }}">
+            <div class="modal-header">
+                <h2 class="modal-title h5">Waiting for…</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">While the matter it waits for is open, this one is OK and stays off the Needs attention list. Matters waiting for each other are not offered.</p>
+                <select class="form-select" name="matter_id">
+                    <option value="">Nothing</option>
+                    {% for choice in waiting_choices %}
+                        <option value="{{ choice.id }}" {% if choice.id == matter.waiting_for_project_id %}selected{% endif %}>{{ choice.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="matterDeadlineModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ url_for('matters.set_deadline', matter_id=matter.id) }}">
+            <div class="modal-header">
+                <h2 class="modal-title h5">Deadline</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Shown on the timeline after the plan and marked on the schedule. A session booked after it is planned anyway, with a warning.</p>
+                <input type="date" class="form-control" name="date" value="{{ matter.session_deadline.isoformat() if matter.session_deadline else '' }}">
+            </div>
+            <div class="modal-footer">
+                {% if matter.session_deadline %}
+                    <button type="submit" class="btn btn-outline-danger me-auto" form="matterDeadlineClear">Remove</button>
+                {% endif %}
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+<form id="matterDeadlineClear" method="post" action="{{ url_for('matters.set_deadline', matter_id=matter.id) }}" class="d-none">
+    <input type="hidden" name="date" value="">
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/plan-block-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/day-planner.js') }}"></script>
+<script>
+(() => {
+    const editUrl = {{ url_for('matters.edit_matter', matter_id=matter.id) | tojson }};
+    const alertBox = document.querySelector("[data-inline-alert]");
+    const showError = (message) => {
+        alertBox.className = "alert alert-danger mb-3";
+        alertBox.textContent = message;
+    };
+
+    const save = async (fields) => {
+        const response = await fetch(editUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
+            body: JSON.stringify(fields),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.ok) {
+            throw new Error(payload.message || "Failed to save the matter.");
+        }
+        return payload;
+    };
+
+    // The plan: the project page's block editor, saved through the matter's endpoint.
+    const container = document.querySelector("[data-plan-block-editor]");
+    const status = document.querySelector("[data-plan-save-status]");
+    const statusText = { unsaved: "Editing…", saving: "Saving…", saved: "All changes saved", error: "Save failed — retrying…" };
+    if (container && window.PlanBlockEditor) {
+        window.PlanBlockEditor.mount(container, {
+            initialMarkdown: JSON.parse(document.querySelector("[data-matter-plan]").textContent || '""'),
+            onSave: async (markdown) => {
+                try {
+                    await save({ plan: markdown });
+                    return true;
+                } catch (error) {
+                    return false;
+                }
+            },
+            onStatus: (state) => {
+                status.dataset.state = state;
+                status.textContent = statusText[state] || "";
+            },
+        });
+        status.textContent = statusText.saved;
+    }
+
+    // Rename in place.
+    const title = document.querySelector("[data-matter-title]");
+    const renameForm = document.querySelector("[data-matter-rename]");
+    const renameOpen = document.querySelector("[data-matter-rename-open]");
+    const toggleRename = (open) => {
+        title.classList.toggle("d-none", open);
+        renameOpen.classList.toggle("d-none", open);
+        renameForm.classList.toggle("d-none", !open);
+        renameForm.classList.toggle("d-flex", open);
+        if (open) renameForm.querySelector("input").focus();
+    };
+    renameOpen.addEventListener("click", () => toggleRename(true));
+    document.querySelector("[data-matter-rename-cancel]").addEventListener("click", () => toggleRename(false));
+    renameForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            await save({ title: renameForm.querySelector("input").value });
+            window.location.reload();
+        } catch (error) {
+            showError(error.message);
+        }
+    });
+
+    // "Done when", edited in place.
+    const doneDisplay = document.querySelector("[data-done-when-display]");
+    const doneForm = document.querySelector("[data-done-when-form]");
+    const toggleDoneWhen = (open) => {
+        doneDisplay.classList.toggle("d-none", open);
+        doneForm.classList.toggle("d-none", !open);
+        if (open) doneForm.querySelector("textarea").focus();
+    };
+    document.querySelector("[data-done-when-edit]").addEventListener("click", () => toggleDoneWhen(true));
+    document.querySelector("[data-done-when-cancel]").addEventListener("click", () => toggleDoneWhen(false));
+    doneForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            await save({ done_when: doneForm.querySelector("textarea").value });
+            window.location.reload();
+        } catch (error) {
+            showError(error.message);
+        }
+    });
+
+    // Sessions needed: one more or one fewer.
+    const stepper = document.querySelector("[data-sessions-needed]");
+    stepper.querySelectorAll("[data-sessions-step]").forEach((button) => {
+        button.addEventListener("click", async () => {
+            const wanted = Number(stepper.dataset.sessionsNeeded) + Number(button.dataset.sessionsStep);
+            try {
+                await save({ sessions_needed: wanted });
+                window.location.reload();
+            } catch (error) {
+                showError(error.message);
+            }
+        });
+    });
+
+    // The timer: the project timer's own endpoints, started and stopped from here.
+    const timer = document.querySelector("[data-matter-timer]");
+    if (timer) {
+        const clock = timer.querySelector("[data-matter-timer-clock]");
+        let seconds = Number(timer.dataset.seconds || 0);
+        const pad = (value) => String(value).padStart(2, "0");
+        const render = () => {
+            if (clock) {
+                clock.textContent = `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
+            }
+        };
+        if (timer.dataset.running === "1") {
+            render();
+            window.setInterval(() => { seconds += 1; render(); }, 1000);
+        }
+        timer.addEventListener("click", async () => {
+            const url = timer.dataset.running === "1" ? timer.dataset.stopUrl : timer.dataset.startUrl;
+            timer.disabled = true;
+            try {
+                const response = await fetch(url, { method: "POST", headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" } });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok || payload.ok === false) {
+                    throw new Error(payload.message || "Failed to update the timer.");
+                }
+                window.location.reload();
+            } catch (error) {
+                timer.disabled = false;
+                showError(error.message);
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

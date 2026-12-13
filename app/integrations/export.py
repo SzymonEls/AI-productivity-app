@@ -56,7 +56,10 @@ def build_export(user):
     files = {"README.md": _readme(user, today, data)}
     slugs = _project_slugs(data.projects)
     for project in data.projects:
-        folder = "projects/archived" if project.is_archived else "projects"
+        if project.is_matter:
+            folder = "matters/done" if project.done_at is not None else "matters"
+        else:
+            folder = "projects/archived" if project.is_archived else "projects"
         files[f"{folder}/{slugs[project.id]}.md"] = _project_file(project, data, today)
     files["tasks.md"] = _tasks_file(data.tasks, today)
     files["day-notes.md"] = _day_notes_file(data.notes)
@@ -177,6 +180,16 @@ def _project_meta(project):
         meta["waiting_for"] = project.waiting_for.title
         if project.waiting_for_note:
             meta["waiting_for_milestone"] = project.waiting_for_note
+    if project.is_matter:
+        meta["kind"] = "matter"
+        meta["status"] = "done" if project.done_at is not None else "open"
+        meta["sessions_needed"] = project.sessions_needed
+        meta.pop("sessions_per_week")
+        meta.pop("rhythm")
+        if project.postponed_until is not None:
+            meta["postponed_until"] = project.postponed_until
+        if project.short_goal.strip():
+            meta["done_when"] = project.short_goal.strip()
     if project.is_group:
         meta["group"] = True
         meta["members"] = [member.title for member in project.members]
@@ -391,8 +404,11 @@ def _calendars_file(feeds):
 
 
 def _readme(user, today, data):
-    active = sum(1 for project in data.projects if not project.is_archived)
-    archived = len(data.projects) - active
+    projects = [project for project in data.projects if not project.is_matter]
+    matters = [project for project in data.projects if project.is_matter]
+    active = sum(1 for project in projects if not project.is_archived)
+    archived = len(projects) - active
+    open_matters = sum(1 for matter in matters if matter.done_at is None)
     return "\n".join(
         [
             "# Productivity app export",
@@ -402,6 +418,8 @@ def _readme(user, today, data):
             "- `projects/` — one file per project: its data on top (front matter, sessions",
             "  ahead and behind, tracked time), then its plan exactly as written.",
             f"  {active} active, {archived} archived (in `projects/archived/`).",
+            "- `matters/` — one file per matter, laid out like a project's, with its sessions",
+            f"  needed and what it is done when. {open_matters} open, {len(matters) - open_matters} done (in `matters/done/`).",
             "- `tasks.md` — open tasks by day, then the done ones.",
             "- `day-notes.md` — the notes under each day of the schedule.",
             "- `inbox.md` — thoughts not yet filed into a project.",

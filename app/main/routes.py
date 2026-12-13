@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from flask import Blueprint, current_app, jsonify, redirect, render_template, send_from_directory, url_for
 from flask_login import current_user, login_required
@@ -17,6 +17,7 @@ from ..projects.slots import (
     unscheduled_projects,
 )
 from ..inbox.routes import filing_projects, items_for
+from ..matters.service import matters_needing_attention
 from ..mood.routes import mood_history, mood_summary
 from ..tasks.routes import overdue_tasks, tasks_from
 from ..time_tracking.service import daily_totals_by_project, project_last_session_labels
@@ -98,6 +99,9 @@ def home():
         mood=mood_summary(current_user.id),
         inbox_items=inbox_items,
         inbox_projects=inbox_projects,
+        # The matters that are not OK, for the widget before Calendar & notes.
+        matters_attention=matters_needing_attention(current_user.id, today),
+        tomorrow=today + timedelta(days=1),
     )
 
 
