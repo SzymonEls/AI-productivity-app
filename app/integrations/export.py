@@ -188,6 +188,8 @@ def _project_meta(project):
         meta.pop("rhythm")
         if project.postponed_until is not None:
             meta["postponed_until"] = project.postponed_until
+        if project.postpone_count:
+            meta["postponed_times"] = project.postpone_count
         if project.short_goal.strip():
             meta["done_when"] = project.short_goal.strip()
     if project.is_group:

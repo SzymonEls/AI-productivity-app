@@ -86,7 +86,8 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   weeks) is the fewest sessions a week it should get — see point 18.
   `is_new_plan_mode` turns every plan section but the last into a mini-project — see point 30.
   `is_matter` makes the row a **matter** rather than a project (point 32): `sessions_needed` is how
-  many sessions it takes, `postponed_until` the day before which it asks for nothing, `done_at`
+  many sessions it takes, `postponed_until` the day before which it asks for nothing, `postpone_count` how many
+  times it has been put off (the "Close?" badge), `done_at`
   when it was marked done (marking it done also sets `is_archived`). For a matter `short_goal` is
   "done when" and `long_goal` its plan.
 - **ProjectTimeEntry** — a work session for a project (`started_at`/`ended_at`, `description`).
@@ -148,7 +149,7 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   and `sessions_needed`. Its sessions done are counted from the done bookings credited to it,
   never stored or set by hand. Cascades from `Project`.
 
-The schema in the code matches the latest migration (`20261213_0045`).
+The schema in the code matches the latest migration (`20261216_0046`).
 
 ## Responsibility boundaries
 
@@ -962,12 +963,22 @@ The schema in the code matches the latest migration (`20261213_0045`).
       sub-rows under it, indented by depth, saying only "waits for it" (or their own
       postponement, when it outlasts the head's). A postponed matter further down a chain whose
       head is not postponed stays in the diagram, since taking it out would break the chain.
+    - **Close?** (`postpone`, `suggests_close` in service.py): every postponement that puts the
+      matter off to a later day than it was (than today, when it was not postponed) adds one to
+      `postpone_count`; pulling it earlier or clearing it does not. From the third
+      (`CLOSE_AFTER_POSTPONES`) an open matter wears a red "Close?" badge (`close_badge` in
+      [_macros.html](../app/templates/matters/_macros.html)) wherever it is named: its page's
+      header and chain, a note in its Status card pointing at Matter done, the diagram's nodes,
+      the Postponed rows and the matters waiting behind them, and the attention list on Home and
+      the Needs attention tab. A done matter has none.
     - **Home**: "Matters needing attention" sits before Calendar & notes while there is any, each
       with why, Postpone (a few days, a week or two, or a date) and Plan.
-    - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter`.
+    - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter` (and `postponed_times` once it has been put off).
     - **MCP**: list_matters, get_matter (plan, done when, chain, tracked time), create_matter,
       update_matter, set_matter_done, delete_matter (each matter with `is_postponed`, true while
-      `postponed_until` is after today); get_today's `matters_needing_attention`;
+      `postponed_until` is after today, `postpone_count` and `suggests_close`; the server's
+      instructions say to ask whether to close one that suggests it before postponing it
+      again); get_today's `matters_needing_attention`;
       book_session takes a matter's id; `is_matter` on block options and booked sessions.
       Matters are never private.
 

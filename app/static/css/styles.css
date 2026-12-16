@@ -5455,3 +5455,38 @@ a.matter-tl-title:hover { text-decoration: underline; }
 }
 .matter-done-block.is-tick { background: rgba(22, 163, 74, 0.14); color: var(--success); }
 .matter-done-block.is-free { border: 1.5px dashed rgba(220, 38, 38, 0.55); color: var(--danger, #dc2626); text-decoration: line-through; }
+
+/* A matter postponed three times or more: "Close?" wherever it is shown. */
+.matter-close-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding: 0.05rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border));
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--danger) 9%, var(--surface));
+    color: var(--danger);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    vertical-align: middle;
+    cursor: help;
+}
+.matter-attention-title + .matter-close-badge,
+.matter-postponed-title + .matter-close-badge,
+.matter-postponed-waiter-title + .matter-close-badge { margin-left: 0.4rem; }
+.matter-node-head { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.matter-node-head .matter-node-title { min-width: 0; }
+.matter-node-head .matter-close-badge { font-size: 0.65rem; padding: 0 0.4rem; }
+.matter-close-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+    font-size: 0.82rem;
+}

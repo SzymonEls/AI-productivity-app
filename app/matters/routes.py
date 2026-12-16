@@ -20,6 +20,7 @@ from .service import (
     done_message,
     done_warning,
     mark_done,
+    postpone as postpone_matter,
     matter_state,
     matters_needing_attention,
     reopen,
@@ -234,7 +235,7 @@ def postpone(matter_id):
     matter = _get_user_matter_or_404(matter_id)
     today = today_local()
     if request.form.get("clear"):
-        matter.postponed_until = None
+        postpone_matter(matter, None, today)
         if _commit("Failed to save the postponement."):
             flash(f"{matter.title} is no longer postponed.", "success")
         return _back(matter)
@@ -253,7 +254,7 @@ def postpone(matter_id):
     if until is None or until <= today:
         flash("Postpone it to a day after today.", "danger")
         return _back(matter)
-    matter.postponed_until = until
+    postpone_matter(matter, until, today)
     if _commit("Failed to save the postponement."):
         flash(f"{matter.title} is postponed until {day_label(until)}.", "success")
     return _back(matter)
