@@ -18,6 +18,7 @@ from .service import (
     done_matters,
     duration_label,
     done_message,
+    last_session_offer,
     done_warning,
     mark_done,
     postpone as postpone_matter,
@@ -135,10 +136,13 @@ def matter_detail(matter_id):
     active = active_entry_for_user(current_user.id)
     timer_running = active is not None and active.project_id == matter.id
     sessions = upcoming_bookings(current_user.id, matter.id)
+    today_session = ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today).first()
     return render_template(
         "matters/matter_detail.html",
         matter=matter,
-        today_session=ProjectDaySlot.query.filter_by(project_id=matter.id, slot_date=today).first(),
+        today_session=today_session,
+        # Ticking today's session, when it is the last one planned, asks what next first.
+        session_offer=last_session_offer(today_session, today) if today_session and not today_session.is_done else None,
         done_warning=done_warning(matter, today) if matter.done_at is None else None,
         state=states[matter.id],
         before=before,
@@ -299,6 +303,14 @@ def set_waiting_for(matter_id):
 def mark_matter_done(matter_id):
     matter = _get_user_matter_or_404(matter_id)
     ticked, freed = mark_done(matter)
+    if _wants_json():
+        # The window after a last session ticked on the schedule archive asks this way.
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return jsonify({"ok": False, "message": "Failed to mark the matter done."}), 500
+        return jsonify({"ok": True, "message": done_message(matter, ticked, freed)})
     if _commit("Failed to mark the matter done."):
         flash(done_message(matter, ticked, freed), "success")
     return _back(matter)
@@ -315,6 +327,9 @@ def matter_session_done(matter_id):
         flash("This matter has no session today.", "warning")
     elif _commit("Failed to update the session."):
         flash("Today's session is done." if done else "Today's session is open again.", "success")
+        # "Plan more sessions" in the last-session window: the page opens the planner.
+        if done and request.form.get("then") == "plan":
+            return redirect(url_for("matters.matter_detail", matter_id=matter.id, plan=1))
     return _back(matter)
 
 
