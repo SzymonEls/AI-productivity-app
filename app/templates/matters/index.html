@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "matters/_macros.html" import session_dots, status_badge, postpone_menu %}
+{% from "matters/_macros.html" import session_dots, status_badge, postpone_menu, close_badge %}
 
 {% block title %}Matters{% endblock %}
 
@@ -55,7 +55,7 @@
                             style="left: {{ node.x }}px; top: {{ node.y }}px; width: {{ diagram.node_width }}px; height: {{ diagram.node_height }}px;"
                             title="{{ node.title }} — {{ node.state.status_label }}: {{ node.reason }}"
                         >
-                            <span class="matter-node-title">{{ node.title }}</span>
+                            <span class="matter-node-head"><span class="matter-node-title">{{ node.title }}</span>{{ close_badge(node.state) }}</span>
                             <span class="matter-node-meta">
                                 {% if node.status != "done" %}{{ session_dots(node.state) }}{% endif %}
                                 <span class="matter-node-reason">{{ node.reason }}</span>
@@ -94,6 +94,7 @@
                             </div>
                             <div class="matter-postponed-main">
                                 <a class="matter-postponed-title" href="{{ entry.url }}">{{ entry.matter.title }}</a>
+                                {{ close_badge(entry.state) }}
                                 <div class="matter-postponed-meta">
                                     {{ session_dots(entry.state) }}
                                     <span>{{ entry.state.sessions_planned }} of {{ entry.state.sessions_needed }} planned</span>
@@ -112,6 +113,7 @@
                                     <li class="matter-postponed-waiter" style="--depth: {{ waiter.depth }};">
                                         <span class="matter-postponed-hook" aria-hidden="true"></span>
                                         <a class="matter-postponed-waiter-title" href="{{ waiter.url }}">{{ waiter.matter.title }}</a>
+                                        {{ close_badge(waiter.state) }}
                                         <span class="matter-postponed-meta">
                                             {{ session_dots(waiter.state) }}
                                             <span>{{ waiter.reason }}</span>

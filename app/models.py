@@ -241,6 +241,11 @@ class Project(db.Model):
     # A matter put off: until this day (in CALENDAR_TIMEZONE) it asks for
     # nothing, so it is OK. None when it is not put off.
     postponed_until = db.Column(db.Date, nullable=True)
+    # How often a matter has been put off to a later day than before. From the
+    # third time on it carries a "Close?" badge (CLOSE_AFTER_POSTPONES in
+    # app/matters/service.py): something postponed that often may be better
+    # closed than kept. Unused for a project.
+    postpone_count = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     # When a matter was marked done (UTC); None while it is open.
     done_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

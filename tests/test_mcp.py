@@ -873,6 +873,50 @@ class MatterTests(McpTestCase):
         self.assertEqual(cleared["status"], "attention")
         self.assertFalse(cleared["is_postponed"])
 
+    def test_the_third_postponement_suggests_closing_it(self):
+        matter = self.matter()
+        self.assertEqual((matter["postpone_count"], matter["suggests_close"]), (0, False))
+
+        def postpone(days):
+            until = (today_local() + timedelta(days=days)).isoformat()
+            return self.call("update_matter", matter_id=matter["id"], postponed_until=until)["matter"]
+
+        self.assertEqual(postpone(4)["postpone_count"], 1)
+        self.assertEqual(postpone(6)["postpone_count"], 2)
+        # Pulling it to an earlier day, or clearing it, is not putting it off.
+        self.assertEqual(postpone(5)["postpone_count"], 2)
+        cleared = self.call("update_matter", matter_id=matter["id"], postponed_until=None)["matter"]
+        self.assertEqual((cleared["postpone_count"], cleared["suggests_close"]), (2, False))
+        third = postpone(8)
+        self.assertEqual((third["postpone_count"], third["suggests_close"]), (3, True))
+        self.assertTrue(self.call("list_matters")["matters"][0]["suggests_close"])
+        # A done matter is closed: nothing to suggest.
+        done = self.call("set_matter_done", matter_id=matter["id"], done=True)["matter"]
+        self.assertFalse(done["suggests_close"])
+
+    def test_the_close_badge_shows_on_the_matter_page_and_in_the_lists(self):
+        matter = self.matter(title="Fix the bike")
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        for days in (2, 3):
+            self.client.post(f"/matters/{matter['id']}/postpone", data={"days": days})
+        self.assertNotIn("matter-close-badge", self.client.get(f"/matters/{matter['id']}").get_data(as_text=True))
+        self.client.post(f"/matters/{matter['id']}/postpone", data={"days": 4})
+        self.assertEqual(self.call("get_matter", matter_id=matter["id"])["matter"]["postpone_count"], 3)
+        detail = self.client.get(f"/matters/{matter['id']}").get_data(as_text=True)
+        self.assertIn("matter-close-badge", detail)
+        self.assertIn("Postponed <b>3 times</b>", detail)
+        # Postponed, so it sits under Postponed on the Matters tab - with its badge.
+        listed = self.client.get("/matters/").get_data(as_text=True)
+        postponed = listed[listed.index('id="postponed"'):]
+        self.assertIn("matter-close-badge", postponed)
+        # Once it needs attention again, the attention list (Home, Needs attention) shows it too.
+        self.client.post(f"/matters/{matter['id']}/postpone", data={"clear": "1"})
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn("Fix the bike", home)
+        self.assertIn("matter-close-badge", home)
+
     def test_waiting_for_an_open_matter_is_ok_and_for_a_done_one_is_not(self):
         photo = self.matter(title="Get new ID photo")
         passport = self.matter(waiting_for_matter_id=photo["id"])
