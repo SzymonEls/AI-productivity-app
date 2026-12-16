@@ -1176,7 +1176,18 @@ def toggle_block_session_done():
         return jsonify({"ok": False, "message": "Failed to update the session."}), 500
 
     booking = ProjectDaySlot.query.filter_by(user_id=current_user.id, slot_date=day, slot=slot).first()
-    return jsonify({"ok": True, "message": message, "is_done": is_done, "archive_offer": archive_offer(booking)})
+    # A matter's last planned session ticked: ask whether the matter is done.
+    from ..matters.service import last_session_offer
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": message,
+            "is_done": is_done,
+            "archive_offer": archive_offer(booking),
+            "matter_offer": last_session_offer(booking) if is_done else None,
+        }
+    )
 
 
 @projects_bp.route("/schedule/assign", methods=["POST"])

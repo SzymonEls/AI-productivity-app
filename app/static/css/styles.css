@@ -5490,3 +5490,24 @@ a.matter-tl-title:hover { text-decoration: underline; }
     background: color-mix(in srgb, var(--danger) 5%, var(--surface));
     font-size: 0.82rem;
 }
+
+/* The question after a matter's last planned session is ticked (matter-last-session.js):
+   three answers side by side, each with a line saying what it does. */
+.matter-last-session { max-width: 34rem; }
+.matter-last-session-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+.matter-last-session-actions .btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    padding: 0.55rem 0.7rem;
+}
+.matter-last-session-label { font-weight: 600; }
+.matter-last-session-hint { font-size: 0.75rem; opacity: 0.8; }
+@media (max-width: 575.98px) {
+    .matter-last-session-actions { grid-template-columns: 1fr; }
+}
