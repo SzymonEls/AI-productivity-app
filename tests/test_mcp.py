@@ -917,6 +917,53 @@ class MatterTests(McpTestCase):
         self.assertIn("Fix the bike", home)
         self.assertIn("matter-close-badge", home)
 
+    def test_the_last_planned_session_done_asks_whether_the_matter_is_done(self):
+        matter = self.matter(title="Fix the bike", sessions_needed=1)
+        today, tomorrow = today_local(), today_local() + timedelta(days=1)
+        self.assertTrue(self.call("book_session", project_id=matter["id"], date=today.isoformat(), slot="C")["ok"])
+        self.assertTrue(self.call("book_session", project_id=matter["id"], date=tomorrow.isoformat(), slot="C")["ok"])
+        # Another session is still booked after it: nothing to ask.
+        result = self.call("set_session_state", date=today.isoformat(), slot="C", state="done")
+        self.assertNotIn("matter_offer", result)
+        self.call("set_session_state", date=today.isoformat(), slot="C", state="open")
+        self.call("clear_block", date=tomorrow.isoformat(), slot="C")
+        # The last one: the matter done, more sessions, or neither - and no "plan the next one".
+        result = self.call("set_session_state", date=today.isoformat(), slot="C", state="done")
+        offer = result["matter_offer"]
+        self.assertEqual(
+            (offer["matter_id"], offer["sessions_done"], offer["sessions_needed"], offer["enough"]),
+            (matter["id"], 1, 1, True),
+        )
+        self.assertIn("set_matter_done", offer["note"])
+        self.assertNotIn("url", offer)
+        self.assertNotIn("warning", result)
+        # A project's session never asks this.
+        project = self.call("create_project", title="Guitar")["project"]
+        self.call("book_session", project_id=project["id"], date=today.isoformat(), slot="A")
+        self.assertNotIn("matter_offer", self.call("set_session_state", date=today.isoformat(), slot="A", state="done"))
+
+    def test_the_matter_page_asks_before_ticking_its_last_session(self):
+        matter = self.matter(title="Fix the bike", sessions_needed=2)
+        today = today_local()
+        self.call("book_session", project_id=matter["id"], date=today.isoformat(), slot="C")
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        page = self.client.get(f"/matters/{matter['id']}").get_data(as_text=True)
+        self.assertIn('data-matter-last-session="', page)
+        # Booked again later: today's is not the last one.
+        later = (today + timedelta(days=2)).isoformat()
+        self.call("book_session", project_id=matter["id"], date=later, slot="C")
+        self.assertNotIn('data-matter-last-session="', self.client.get(f"/matters/{matter['id']}").get_data(as_text=True))
+        # "Plan more sessions" ticks the session and comes back with the planner open.
+        answer = self.client.post(f"/matters/{matter['id']}/session-done", data={"done": "1", "then": "plan"})
+        self.assertTrue(answer.headers["Location"].endswith(f"/matters/{matter['id']}?plan=1"))
+        self.assertEqual(self.call("get_matter", matter_id=matter["id"])["matter"]["sessions_done"], 1)
+        # "Matter done" from the schedule archive's window answers JSON.
+        closed = self.client.post(f"/matters/{matter['id']}/done", headers={"X-Requested-With": "XMLHttpRequest"})
+        self.assertTrue(closed.get_json()["ok"])
+        self.assertEqual(self.call("get_matter", matter_id=matter["id"])["matter"]["status"], "done")
+
     def test_waiting_for_an_open_matter_is_ok_and_for_a_done_one_is_not(self):
         photo = self.matter(title="Get new ID photo")
         passport = self.matter(waiting_for_matter_id=photo["id"])

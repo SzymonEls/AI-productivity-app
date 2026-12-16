@@ -117,7 +117,9 @@ INSTRUCTIONS = (
     "open matter; otherwise it needs attention, and get_today lists it. Book a matter's sessions "
     "with book_session, giving its id as project_id; list_projects leaves matters out. A matter "
     "postponed three times or more (suggests_close) shows a 'Close?' badge: before postponing it "
-    "again, ask the user whether to close it instead."
+    "again, ask the user whether to close it instead. When a matter's last planned session is "
+    "marked done, set_session_state returns matter_offer: ask the user whether the matter is done, "
+    "needs more sessions, or neither."
 )
 
 
@@ -603,6 +605,7 @@ PASSED_THROUGH = (
     "note",
     "item",
     "archive_offer",
+    "matter_offer",
 )
 
 
@@ -704,7 +707,8 @@ def clear_block(user, arguments):
 @tool(
     "set_session_state",
     "Mark the session in one block done, failed, or open again. Done works on today and on "
-    "past days; failed (which flags the project problematic) only on today's session.",
+    "past days; failed (which flags the project problematic) only on today's session. A matter's "
+    "last planned session done returns matter_offer - ask the user what next, as its note says.",
     {"date": DATE, "slot": SLOT, "state": {"type": "string", "enum": ["done", "failed", "open"]}},
     required=("date", "slot", "state"),
 )
@@ -744,6 +748,17 @@ def set_session_state(user, arguments):
         warning = _next_session_warning(user, project)
         if warning:
             result["warning"] = warning
+    matter_offer = result.get("matter_offer")
+    if matter_offer:
+        # The page asks this in a window with three answers: ask the user the same.
+        matter_offer.pop("url", None)
+        matter_offer["note"] = (
+            "That was the last session planned for this matter. Ask the user which: the matter is "
+            "done (set_matter_done), it needs more sessions (book_session), or neither - only the "
+            "session is done."
+        )
+        # The question covers planning more: no separate reminder to plan the next session.
+        result.pop("warning", None)
     offer = result.get("archive_offer")
     if offer:
         # The page asks this as a question once the session is done: ask the user too.

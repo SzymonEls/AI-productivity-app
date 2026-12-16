@@ -74,6 +74,17 @@
                     block.querySelector("[data-slot-failed]")?.remove();
                 }
                 setStatus(payload.message, "success");
+                // A matter's last planned session: ask whether the matter is done.
+                if (payload.matter_offer && window.followMatterLastSession) {
+                    window
+                        .followMatterLastSession(payload.matter_offer)
+                        .then((message) => {
+                            if (message) {
+                                setStatus(message, "success");
+                            }
+                        })
+                        .catch((error) => setStatus(error.message, "danger"));
+                }
                 // The last session planned for a mini-project: offer archiving it.
                 if (payload.archive_offer && window.offerMiniProjectArchive) {
                     window.offerMiniProjectArchive(payload.archive_offer).then((archived) => {

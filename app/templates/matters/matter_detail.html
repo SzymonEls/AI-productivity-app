@@ -51,7 +51,8 @@
                             </button>
                         </form>
                     {% elif today_session and not today_session.is_failed %}
-                        <form method="post" action="{{ url_for('matters.matter_session_done', matter_id=matter.id) }}">
+                        {# The last session planned: the form asks what next before it ticks. #}
+                        <form method="post" action="{{ url_for('matters.matter_session_done', matter_id=matter.id) }}"{% if session_offer %} data-matter-last-session="{{ session_offer | tojson | forceescape }}"{% endif %}>
                             <input type="hidden" name="done" value="1">
                             <button type="submit" class="dropdown-item">
                                 <span class="matter-done-option">Session done</span>
@@ -388,6 +389,47 @@
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/plan-block-editor.js') }}"></script>
 <script src="{{ url_for('static', filename='js/day-planner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/matter-last-session.js') }}"></script>
+<script>
+    // Ticking today's session when it is the last one planned asks first: the
+    // matter done, more sessions, or only the session. Closing the window
+    // leaves the session as it was.
+    (function () {
+        const form = document.querySelector("[data-matter-last-session]");
+        if (form) {
+            const offer = JSON.parse(form.dataset.matterLastSession);
+            form.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                const answer = await window.askMatterLastSession(offer);
+                if (answer === "done") {
+                    // Matter done ticks today's session too; nothing is booked after it.
+                    const close = document.createElement("form");
+                    close.method = "post";
+                    close.action = "{{ url_for('matters.mark_matter_done', matter_id=matter.id) }}";
+                    document.body.appendChild(close);
+                    close.submit();
+                } else if (answer === "plan" || answer === "session") {
+                    if (answer === "plan") {
+                        const then = document.createElement("input");
+                        then.type = "hidden";
+                        then.name = "then";
+                        then.value = "plan";
+                        form.appendChild(then);
+                    }
+                    form.submit();
+                }
+            });
+        }
+        // Back from "Plan more sessions": the planner opens on its own.
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("plan")) {
+            params.delete("plan");
+            const query = params.toString();
+            window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+            document.querySelector("[data-plan-session]")?.click();
+        }
+    })();
+</script>
 <script>
 (() => {
     const editUrl = {{ url_for('matters.edit_matter', matter_id=matter.id) | tojson }};
