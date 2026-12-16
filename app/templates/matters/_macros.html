@@ -13,6 +13,14 @@
 <span class="matter-status is-{{ state.status }}" title="{{ state.reason }}">{{ state.status_label }}</span>
 {%- endmacro -%}
 
+{# "Close?" on an open matter postponed three times or more: put off that
+   often, it may be better closed than kept. The same badge on every view. #}
+{%- macro close_badge(state) -%}
+{%- if state.suggests_close -%}
+<span class="matter-close-badge" title="Postponed {{ state.postpone_count }} times — close it rather than put it off again?">Close?</span>
+{%- endif -%}
+{%- endmacro -%}
+
 {%- macro session_count(state) -%}
 <span class="matter-count"><b>{{ state.sessions_done }}</b> done · <span class="{% if not state.has_enough %}is-short{% endif %}">{{ state.sessions_planned }}</span> planned · <b>{{ state.sessions_needed }}</b> needed</span>
 {%- endmacro -%}

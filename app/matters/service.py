@@ -15,6 +15,12 @@ attention otherwise:
 - it waits for another matter that is still open.
 
 A matter marked done is neither: its status is "done".
+
+**Close?** A matter put off to a later day for the third time
+(``CLOSE_AFTER_POSTPONES``) carries a "Close?" badge wherever it is shown, until
+it is done: put off that often, it may be better closed than kept. Each
+postponement to a later day than the one before counts (``postpone``); bringing
+it back, or moving the day earlier, does not.
 """
 
 from datetime import datetime, timezone
@@ -33,6 +39,8 @@ STATUS_DONE = "done"
 STATUS_LABELS = {STATUS_OK: "OK", STATUS_ATTENTION: "Needs attention", STATUS_DONE: "Done"}
 
 SESSIONS_NEEDED_MAX = 99
+# From this many postponements on, a matter asks whether to close it.
+CLOSE_AFTER_POSTPONES = 3
 TITLE_MAX_LENGTH = 150
 
 # The diagram's grid, in pixels, the way the Projects page's waiting diagram
@@ -70,6 +78,25 @@ def session_counts(matter_ids, today=None):
         elif not is_failed and slot_date >= today:
             counts[project_id][1] += 1
     return {matter_id: tuple(value) for matter_id, value in counts.items()}
+
+
+def postpone(matter, until, today=None):
+    """Put the matter off until ``until`` (None stops postponing it).
+
+    A postponement counts when it puts the matter off to a later day than it
+    stood on before: a new one, or one moved further out. Bringing the matter
+    back, or moving the day nearer, is no postponement.
+    """
+    today = today or today_local()
+    current = matter.postponed_until if matter.postponed_until is not None and matter.postponed_until > today else today
+    if until is not None and until > current:
+        matter.postpone_count = (matter.postpone_count or 0) + 1
+    matter.postponed_until = until
+
+
+def suggests_close(matter):
+    """Open and postponed often enough to ask whether to close it."""
+    return not is_done(matter) and (matter.postpone_count or 0) >= CLOSE_AFTER_POSTPONES
 
 
 def is_done(matter):
@@ -143,6 +170,9 @@ def matter_state(matter, counts=None, today=None):
         "has_enough": enough,
         "is_postponed": postponed,
         "waiting_for": blocker,
+        "postpone_count": matter.postpone_count or 0,
+        # Postponed CLOSE_AFTER_POSTPONES times or more: the "Close?" badge.
+        "suggests_close": suggests_close(matter),
     }
 
 

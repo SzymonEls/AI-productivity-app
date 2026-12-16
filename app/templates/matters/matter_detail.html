@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "matters/_macros.html" import session_dots, status_badge, session_count, postpone_menu %}
+{% from "matters/_macros.html" import session_dots, status_badge, session_count, postpone_menu, close_badge %}
 
 {% block title %}{{ matter.title }}{% endblock %}
 
@@ -15,6 +15,7 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-matter-rename-cancel>Cancel</button>
             </form>
             {{ status_badge(state) }}
+            {{ close_badge(state) }}
             <button type="button" class="btn btn-outline-secondary btn-sm" data-matter-rename-open>Rename</button>
         </div>
         <p class="text-muted mb-0 mt-1">Matter · opened {{ matter.created_at.strftime("%-d %b %Y") }}</p>
@@ -137,7 +138,7 @@
             <div class="matter-tl-kicker">{{ kicker }}{% if other_state.status == 'done' %} · done{% endif %}</div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <a class="matter-tl-title" href="{{ url_for('matters.matter_detail', matter_id=other.id) }}">{{ other.title }}</a>
-                {% if other_state.status != 'done' %}{{ status_badge(other_state) }}{% endif %}
+                {% if other_state.status != 'done' %}{{ status_badge(other_state) }}{{ close_badge(other_state) }}{% endif %}
             </div>
             <div class="matter-tl-meta">
                 {% if other_state.status != 'done' %}{{ session_dots(other_state) }}{% endif %}
@@ -223,6 +224,13 @@
                         <span class="flex-grow-1">{% if state.is_postponed %}Postponed until <b>{{ day_label(matter.postponed_until) }}</b>{% else %}Postponed until a later day{% endif %}</span>
                         {{ postpone_menu(matter, "matter", today, tomorrow, label="Postpone…", cls="btn btn-link btn-sm p-0") }}
                     </div>
+                    {% if state.suggests_close %}
+                        {# Put off three times or more: ask rather than offer another postponement. #}
+                        <div class="matter-close-note">
+                            {{ close_badge(state) }}
+                            <span>Postponed <b>{{ state.postpone_count }} times</b>. If it is not going to happen, close it — <b>✓ Mark done → Matter done</b> — rather than put it off again.</span>
+                        </div>
+                    {% endif %}
                 {% endif %}
             </div>
         </section>

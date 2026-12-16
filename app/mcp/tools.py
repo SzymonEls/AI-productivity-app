@@ -115,7 +115,9 @@ INSTRUCTIONS = (
     "sessions it needs and an optional deadline. A matter is OK when it has enough sessions "
     "planned (done plus booked from today on), is postponed to a later day, or waits for another "
     "open matter; otherwise it needs attention, and get_today lists it. Book a matter's sessions "
-    "with book_session, giving its id as project_id; list_projects leaves matters out."
+    "with book_session, giving its id as project_id; list_projects leaves matters out. A matter "
+    "postponed three times or more (suggests_close) shows a 'Close?' badge: before postponing it "
+    "again, ask the user whether to close it instead."
 )
 
 
@@ -1215,6 +1217,11 @@ def _matter_summary(matter, state):
         # Postponed to a day after today: the Matters tab sets such a matter
         # aside under Postponed unless it is part of a chain.
         "is_postponed": state["is_postponed"],
+        # How often it has been put off to a later day; from the third time on
+        # the app shows a "Close?" badge on it (suggests_close): ask the user
+        # whether to close it rather than postpone it again.
+        "postpone_count": state["postpone_count"],
+        "suggests_close": state["suggests_close"],
         "waiting_for": _matter_brief(matter.waiting_for) if matter.waiting_for is not None else None,
         "done_at": ensure_utc(matter.done_at).isoformat() if matter.done_at else None,
     }
@@ -1318,7 +1325,8 @@ def _apply_matter_fields(user, matter, arguments):
         until = _optional_day(arguments, "postponed_until")
         if until is not None and until <= today_local():
             raise ToolError("postponed_until has to be a day after today (or null to stop postponing).")
-        matter.postponed_until = until
+        # Counted as the page counts it: a later day than before is one more postponement.
+        matter_service.postpone(matter, until)
     if "waiting_for_matter_id" in arguments:
         raw = arguments["waiting_for_matter_id"]
         if raw is None:
