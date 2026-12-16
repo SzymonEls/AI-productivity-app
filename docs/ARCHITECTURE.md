@@ -971,6 +971,16 @@ The schema in the code matches the latest migration (`20261216_0046`).
       header and chain, a note in its Status card pointing at Matter done, the diagram's nodes,
       the Postponed rows and the matters waiting behind them, and the attention list on Home and
       the Needs attention tab. A done matter has none.
+    - **The last planned session** (`last_session_offer` in service.py,
+      [matter-last-session.js](../app/static/js/matter-last-session.js)): ticking off a matter's
+      session with nothing open booked for it after that day (from today on) asks what next, in
+      a window of three - **Matter done** (closes it), **Plan more sessions** (the session is
+      ticked and the matter page opens with its planner, `?plan=1`), **Only the session**. The
+      likelier answer leads: Matter done once it has its sessions needed done, Plan more while it
+      is short. The matter page asks before it ticks (Session done; closing the window leaves the
+      session as it was); the schedule archive asks after, from `matter_offer` in
+      `POST /projects/schedule/session-done`'s answer (Matter done there posts
+      `/matters/<id>/done` as JSON).
     - **Home**: "Matters needing attention" sits before Calendar & notes while there is any, each
       with why, Postpone (a few days, a week or two, or a date) and Plan.
     - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter` (and `postponed_times` once it has been put off).
@@ -978,7 +988,9 @@ The schema in the code matches the latest migration (`20261216_0046`).
       update_matter, set_matter_done, delete_matter (each matter with `is_postponed`, true while
       `postponed_until` is after today, `postpone_count` and `suggests_close`; the server's
       instructions say to ask whether to close one that suggests it before postponing it
-      again); get_today's `matters_needing_attention`;
+      again); set_session_state returns `matter_offer` (with a note to ask the user the same
+      three-way question, and no "plan its next session" warning) for a matter's last planned
+      session; get_today's `matters_needing_attention`;
       book_session takes a matter's id; `is_matter` on block options and booked sessions.
       Matters are never private.
 

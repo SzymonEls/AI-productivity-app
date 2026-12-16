@@ -21,6 +21,10 @@ A matter marked done is neither: its status is "done".
 it is done: put off that often, it may be better closed than kept. Each
 postponement to a later day than the one before counts (``postpone``); bringing
 it back, or moving the day earlier, does not.
+
+**The last session.** Ticking off a matter's session with nothing open booked
+after it (``last_session_offer``) asks what next: the matter is done, it needs
+more sessions, or neither - only the session is ticked.
 """
 
 from datetime import datetime, timezone
@@ -101,6 +105,46 @@ def suggests_close(matter):
 
 def is_done(matter):
     return matter.done_at is not None
+
+
+def last_session_offer(booking, today=None):
+    """What to ask once ``booking``, a matter's session, is ticked done, or None.
+
+    Asked when it is the last one planned: no session of the matter after its
+    day, from today on, is still open (neither done nor failed). Then the
+    matter is done, or needs more sessions, or neither. Also asked of a session
+    about to be ticked (the matter page asks first): ``sessions_done`` counts
+    ``booking`` as done either way. None for a project's session, a failed
+    one, or a matter already done.
+    """
+    if booking is None or booking.is_failed:
+        return None
+    matter = booking.project
+    if matter is None or not matter.is_matter or is_done(matter):
+        return None
+    today = today or today_local()
+    # Queried rather than read off ``matter.day_slots``, which a block freed in
+    # the same request may still hold.
+    bookings = ProjectDaySlot.query.filter_by(project_id=matter.id).all()
+    for other in bookings:
+        if (
+            other.id != booking.id
+            and other.slot_date > booking.slot_date
+            and other.slot_date >= today
+            and not other.is_done
+            and not other.is_failed
+        ):
+            return None
+    done = sum(1 for other in bookings if other.is_done or other.id == booking.id)
+    needed = matter.sessions_needed or 1
+    return {
+        "matter_id": matter.id,
+        "title": matter.title,
+        "sessions_done": done,
+        "sessions_needed": needed,
+        "enough": done >= needed,
+        "url": url_for("matters.matter_detail", matter_id=matter.id),
+    }
 
 
 def waits_for_open(matter):
