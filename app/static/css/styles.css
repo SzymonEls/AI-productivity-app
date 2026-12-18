@@ -5195,6 +5195,7 @@ button.mini-project-chip:focus-visible { background: var(--surface); }
     text-transform: uppercase;
 }
 .matter-tl-kicker-plan { color: #6366f1; }
+.matter-tl-item.is-plan .matter-tl-kicker { margin-bottom: 0.3rem; padding-left: 0.65rem; }
 .matter-tl-title { color: var(--foreground); font-size: 0.92rem; font-weight: 600; text-decoration: none; }
 a.matter-tl-title:hover { text-decoration: underline; }
 .matter-tl-meta {
@@ -5207,20 +5208,50 @@ a.matter-tl-title:hover { text-decoration: underline; }
     font-size: 0.78rem;
 }
 .matter-tl-item.is-plan .matter-tl-node {
-    top: 0.95rem;
-    left: -1.78rem;
-    width: 1.15rem;
-    height: 1.15rem;
+    top: 1rem;
+    left: -1.625rem;
+    width: 0.85rem;
+    height: 0.85rem;
     border-color: #6366f1;
     background: #6366f1;
-    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.18);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
 }
 .matter-tl-item.is-plan .matter-tl-card {
-    padding: 0.85rem 1rem 1rem;
+    /* Text lines up with the other cards (0.85rem in); the drag handles sit in that margin. */
+    padding: 0.85rem 1rem 1rem 0.2rem;
     border-left: 4px solid #6366f1;
     background: rgba(99, 102, 241, 0.05);
 }
 .matter-plan-editor { min-height: 2.5rem; }
+/* The matter card is already a step on the chain, so its plan's "# " sections
+   are plain headings with a hairline between them, not a second timeline. */
+.matter-plan-editor .pbe-flat,
+.matter-plan-editor .project-section-markdown { gap: 0; padding-left: 0.65rem; }
+.matter-plan-editor .pbe-controls { left: -0.85rem; }
+.matter-plan-editor .pbe-handle { width: 0.8rem; }
+.matter-plan-editor .project-section-markdown::before,
+.matter-plan-editor .project-markdown-step { display: none; }
+.matter-plan-editor .project-markdown-section + .project-markdown-section {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid rgba(99, 102, 241, 0.18);
+}
+.matter-plan-editor .project-section-preface + .project-markdown-section { margin-top: 0.9rem; }
+.matter-plan-editor .project-markdown-section-card {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+/* On a touch screen the handle stands in the row (see "The plan's block editor
+   on a touch screen"), so the card gets its ordinary padding back. */
+@media (pointer: coarse) {
+    .matter-tl-item.is-plan .matter-tl-card { padding-left: 0.85rem; }
+    .matter-tl-item.is-plan .matter-tl-kicker { padding-left: 0; }
+    .matter-plan-editor .pbe-flat,
+    .matter-plan-editor .project-section-markdown { padding-left: 0; }
+    .matter-plan-editor .pbe-handle { width: 1.6rem; }
+}
 .matter-tl-item.is-deadline .matter-tl-node {
     border-color: var(--deadline-mark);
     border-radius: 3px;
