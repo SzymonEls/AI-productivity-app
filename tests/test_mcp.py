@@ -917,6 +917,17 @@ class MatterTests(McpTestCase):
         self.assertIn("Fix the bike", home)
         self.assertIn("matter-close-badge", home)
 
+    def test_the_attention_list_draws_the_deadline_in_red(self):
+        deadline = today_local() + timedelta(days=5)
+        matter = self.matter(title="File the taxes", deadline=deadline.isoformat())
+        note = self.call("get_matter", matter_id=matter["id"])["matter"]["notes"][0]
+        self.assertTrue(note.startswith("deadline "), note)
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn(f'<span class="is-deadline">{note}</span>', home)
+
     def test_the_last_planned_session_done_asks_whether_the_matter_is_done(self):
         matter = self.matter(title="Fix the bike", sessions_needed=1)
         today, tomorrow = today_local(), today_local() + timedelta(days=1)

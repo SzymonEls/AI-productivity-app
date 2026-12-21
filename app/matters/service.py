@@ -190,12 +190,15 @@ def matter_state(matter, counts=None, today=None):
         reason = f"{planned} of {needed} session{'s' if needed != 1 else ''} planned"
 
     # What else the home widget says about one that needs attention.
+    # The deadline is one of them, kept apart too so the widget can draw it in red.
     notes = []
+    deadline_note = ""
     if status == STATUS_ATTENTION:
         if matter.session_deadline is not None:
             days = (matter.session_deadline - today).days
             when = "today" if days == 0 else (f"in {days} days" if days > 0 else f"{-days} days ago")
-            notes.append(f"deadline {day_label(matter.session_deadline)}, {when}")
+            deadline_note = f"deadline {day_label(matter.session_deadline)}, {when}"
+            notes.append(deadline_note)
         if matter.postponed_until is not None and matter.postponed_until <= today:
             notes.append(f"postponement ended {day_label(matter.postponed_until)}")
         held = [other for other in matter.waited_on_by if other.is_matter and not is_done(other)]
@@ -207,6 +210,7 @@ def matter_state(matter, counts=None, today=None):
         "status_label": STATUS_LABELS[status],
         "reason": reason,
         "notes": notes,
+        "deadline_note": deadline_note,
         "sessions_done": done,
         "sessions_upcoming": upcoming,
         "sessions_planned": planned,
