@@ -12,7 +12,7 @@
                     <div class="matter-attention-why">
                         {{ session_dots(state) }}
                         <span class="is-warn">{{ state.reason }}</span>
-                        {% for note in state.notes %}<span>· {{ note }}</span>{% endfor %}
+                        {% for note in state.notes %}{% if note == state.deadline_note %}<span>· <span class="is-deadline">{{ note }}</span></span>{% else %}<span>· {{ note }}</span>{% endif %}{% endfor %}
                     </div>
                 </div>
                 {{ postpone_menu(matter, next_page, today, tomorrow) }}
