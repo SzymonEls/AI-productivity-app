@@ -3,6 +3,11 @@
 
 {% block title %}{{ matter.title }}{% endblock %}
 
+{% block extra_head %}
+{# The plan editor's icons, the touch toolbar's buttons above all: without it they are blank. #}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+{% endblock %}
+
 {% block content %}
 {% set is_done = state.status == "done" %}
 <header class="project-detail-header mb-4">

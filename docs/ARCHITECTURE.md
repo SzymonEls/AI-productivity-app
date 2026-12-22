@@ -795,7 +795,8 @@ The schema in the code matches the latest migration (`20261216_0046`).
       indent, move up and down, the block menu, and ✓ to put the keyboard away. It follows the
       visual viewport, which is what the keyboard shrinks, repositioned at most once a frame while
       the page scrolls; it scrolls the edited line into view only when the keyboard opens or the
-      line moves, never against the reader's own scroll. Its buttons never take the focus.
+      line moves, never against the reader's own scroll. Its buttons never take the focus. Their icons are
+      Font Awesome's, so every page that mounts the editor has to load that stylesheet.
     - **The handle is always shown, inside the row**, and dragging by it starts after a 300 ms
       hold — moving sooner lets the page scroll (`touch-action: pan-y`, then a non-passive
       `touchmove` once armed). That listener is bound to each handle only, never to the list: a
