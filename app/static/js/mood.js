@@ -1,5 +1,5 @@
 /**
- * Today's mood on the home page: the button beside "Inbox", the dialog it
+ * Today's mood on the home page: the button beside "+ Matter", the dialog it
  * opens, and the mood ring in System health.
  *
  * Picking a number posts it straight away (POST /mood) and closes the dialog.

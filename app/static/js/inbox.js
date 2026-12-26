@@ -2,17 +2,15 @@
  * The inbox on the home page: thoughts captured without a project, and the
  * picker that files each one.
  *
- * Two halves that only share this script because they share the page. The +
- * beside "Today" puts something in the inbox; the widget in the sidebar takes
- * things out of it, either by adding the text to a project's plan as a to-do or by
+ * Both halves live in the widget in the sidebar. The + in its heading puts
+ * something in the inbox; the rows take things out of it, either by adding the text to a project's plan as a to-do or by
  * throwing it away with the ×. Everything here applies the change to the page
  * before the server has answered and puts it back if the answer says no, the
  * way the schedule board does with a move.
  *
- * The widget is hidden rather than absent while the inbox is empty - an empty
- * inbox is nothing to report - which is why this file shows and hides it rather
- * than building it: the row markup and the project list come from the
- * <template> the page rendered, so there is no second copy of either here.
+ * The widget stays while the inbox is empty, because the + is on it; only the
+ * line explaining the rows goes. The row markup and the project list come from
+ * the <template> the page rendered, so there is no second copy of either here.
  */
 (function () {
     "use strict";
@@ -25,6 +23,7 @@
     const list = widget ? widget.querySelector("[data-inbox-list]") : null;
     const template = widget ? widget.querySelector("[data-inbox-row-template]") : null;
     const count = widget ? widget.querySelector("[data-inbox-count]") : null;
+    const hint = widget ? widget.querySelector("[data-inbox-hint]") : null;
     const statusOutput = widget ? widget.querySelector("[data-inbox-status]") : null;
 
     const addButton = document.querySelector("[data-inbox-add]");
@@ -63,8 +62,7 @@
         });
     }
 
-    /* The count and the whole section follow the list, so nothing has to
-       remember to hide the widget when the last thought is filed. */
+    /* The count and the line explaining the rows follow the list. */
     function refreshWidget() {
         if (!widget || !list) {
             return;
@@ -73,7 +71,9 @@
         if (count) {
             count.textContent = `(${total})`;
         }
-        widget.hidden = total === 0;
+        if (hint) {
+            hint.hidden = total === 0;
+        }
     }
 
     /* Worded exactly as the macro words it, because the × on a row the + just

@@ -31,7 +31,7 @@ container, no external services.
   shows what is in them, the first heading of each plan and today's tracked time.
   Below that sits a health ring, 0 to 100: how many of the booked sessions in the week before today
   were ticked off. Only finished work moves it. Beside it sits a second ring for **mood**: the
-  button left of **Inbox** rates the day from 1 to 5 — once a day, and pressing it again changes
+  button left of **+ Matter** rates the day from 1 to 5 — once a day, and pressing it again changes
   that day's rating — and the ring shows the average over the last 7 days. Under both, **Show**
   draws how the score and the mood average moved over the last two weeks, as two lines on one
   chart, worked out only when asked for.
@@ -76,12 +76,12 @@ container, no external services.
 - **Inbox** — somewhere to put a thought before deciding which project it belongs to. Long-press
   the installed app's icon on Android and the menu offers **Add to inbox**, which opens straight
   onto a box: type it, or dictate it with the mic on the keyboard, and it is saved without today's
-  plan ever coming up to argue with it. There is a + beside "Today" for the same thing at a desk.
+  plan ever coming up to argue with it. The + on the home page's Inbox section does the same thing at a desk.
   What is waiting shows up in a list on the home page, each line with a project picker; choosing
   one adds it to that project's plan as an open to-do, loose above the first section (or at the
   end of a plan with no sections), and takes the line off the list. A × throws one away instead — something captured by accident
-  should not have to be filed somewhere real to be got rid of. An empty inbox shows nothing at
-  all.
+  should not have to be filed somewhere real to be got rid of. An empty inbox is just
+  its heading and the +.
 - **Calendars** — paste a calendar's address in iCal format on the **Integrations** page (under
   your name in the top right) and its events show up under the blocks of every day sheet, in the
   past as well as ahead. The public and the private ("secret") address both work; nothing is ever

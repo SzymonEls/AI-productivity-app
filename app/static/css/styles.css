@@ -2133,8 +2133,8 @@ button.picker-row:hover {
 }
 
 /* Inbox — thoughts captured before a project was chosen for them.
-   The widget is hidden outright while the list is empty (the template carries
-   the `hidden` attribute), so there is no empty state to style here. A row is
+   While the list is empty the widget is only its heading and the + that adds
+   to it, so there is no empty state to style here. A row is
    the text over its picker rather than beside it: the sidebar is narrow, the
    text is the part worth reading, and a select squeezed next to it would be too
    small to hit on a phone. */
@@ -2239,8 +2239,9 @@ button.picker-row:hover {
 .capture-status-success { color: var(--success); }
 .capture-status-danger { color: var(--danger); }
 
-/* The box the + beside "Today" reveals. It sits under the whole header row
-   rather than inside it, so a long thought is not typed into a sliver of it. */
+/* The box a + reveals: the inbox's in its widget, and the new matter's beside
+   "Today". It sits under the whole heading row rather than inside it, so a long
+   thought is not typed into a sliver of it. */
 .inbox-capture {
     display: grid;
     gap: 0.5rem;
@@ -2259,7 +2260,7 @@ button.picker-row:hover {
     white-space: nowrap;
 }
 
-/* Today's mood, beside the inbox button: a dot that fills in once the day is
+/* Today's mood, beside the new matter button: a dot that fills in once the day is
    rated, and the dialog's row of five. */
 .mood-button {
     display: inline-flex;

@@ -53,7 +53,7 @@ def home():
     prime_session_window(current_user.id, today, today, today)
     slot_cards = [serialize_slot_card(slot, booked[slot], totals, today) for slot in SLOTS]
     # Two more queries on a page that already makes several. The projects are
-    # fetched even with an empty inbox: the + beside "Today" can fill it without
+    # fetched even with an empty inbox: the + on its widget can fill it without
     # a reload, and the picker it would then need has to already be on the page.
     inbox_items = items_for(current_user.id)
     inbox_projects = filing_projects(current_user.id)
