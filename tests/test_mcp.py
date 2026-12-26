@@ -917,6 +917,21 @@ class MatterTests(McpTestCase):
         self.assertIn("Fix the bike", home)
         self.assertIn("matter-close-badge", home)
 
+    def test_home_creates_a_matter_and_keeps_the_inbox_button_in_its_section(self):
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        InboxItem.query.delete()
+        db.session.commit()
+        home = self.client.get("/").get_data(as_text=True)
+        # The inbox's button is on its widget, which is there with nothing in the inbox.
+        self.assertIn('<div class="dashboard-section" data-inbox>', home)
+        self.assertLess(home.index("data-new-matter-open"), home.index("data-inbox>"))
+        self.assertLess(home.index("data-inbox>"), home.index("data-inbox-add"))
+        self.assertIn('action="/matters/create"', home)
+        self.client.post("/matters/create", data={"title": "Fix the bike"})
+        self.assertIn("Fix the bike", [matter["title"] for matter in self.call("list_matters")["matters"]])
+
     def test_the_attention_list_draws_the_deadline_in_red(self):
         deadline = today_local() + timedelta(days=5)
         matter = self.matter(title="File the taxes", deadline=deadline.isoformat())

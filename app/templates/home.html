@@ -77,9 +77,6 @@
                     hidden
                 ></span>
                 <span class="schedule-status" data-schedule-status role="status"></span>
-                {# Here rather than on the inbox widget itself: the widget is gone
-                   whenever the inbox is empty, which is exactly when you are most
-                   likely to want to put something in it. #}
                 {# Today's mood, one rating a day: the dialog opens on the score
                    already given, and picking another rewrites it. #}
                 <button
@@ -93,25 +90,28 @@
                     <span class="mood-button-dot{% if not mood.today %} is-empty{% endif %}" aria-hidden="true"></span>
                     <span data-mood-button-text>{% if mood.today %}Mood {{ mood.today }}{% else %}Mood{% endif %}</span>
                 </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm inbox-add" data-inbox-add>
-                    {{ icon("plus", 14) }} Inbox
+                <button type="button" class="btn btn-outline-secondary btn-sm inbox-add" data-new-matter-open aria-controls="new-matter-form" aria-expanded="false">
+                    {{ icon("plus", 14) }} Matter
                 </button>
             </div>
         </div>
-        {# Revealed in place rather than in a dialog: capturing a thought is one
-           box and one key, and the same gesture the day notes use. #}
-        <form class="inbox-capture" data-inbox-capture hidden>
-            <textarea
+        {# Revealed in place rather than in a dialog, like the inbox's box: a
+           matter needs only a name to exist, and the rest is on its page, which
+           opens next. #}
+        <form class="inbox-capture" method="post" action="{{ url_for('matters.create_matter') }}" id="new-matter-form" data-new-matter-form hidden>
+            <input
+                type="text"
                 class="form-control form-control-sm"
-                data-inbox-capture-field
-                rows="2"
-                maxlength="2000"
-                placeholder="A thought to file later&hellip;"
-                aria-label="A thought to put in the inbox"
-            ></textarea>
+                name="title"
+                maxlength="150"
+                placeholder="A new matter&hellip;"
+                required
+                autocomplete="off"
+                aria-label="New matter's name"
+            >
             <div class="inbox-capture-controls">
-                <button type="submit" class="btn btn-primary btn-sm">Add</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-inbox-capture-cancel>Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Create</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-new-matter-cancel>Cancel</button>
             </div>
         </form>
     </section>
@@ -230,13 +230,33 @@
         </section>
 
         <aside class="day-slots-aside">
-            {# Hidden rather than absent while the inbox is empty: an empty inbox
-               is nothing to report, but the + above has to be able to fill it
-               without a reload, and the picker inside a row is built from the
-               project list this section carries. #}
-            <div class="dashboard-section inbox-widget" data-inbox {% if not inbox_items %}hidden{% endif %}>
-                <h2 class="h6 mb-1">Inbox <span class="text-muted fw-normal" data-inbox-count>({{ inbox_items|length }})</span></h2>
-                <p class="text-muted small mb-3">Captured without a project. Pick where each one belongs and it becomes a to-do in that project's plan, above the first section.</p>
+            {# Here even while the inbox is empty: the + in its heading is how a
+               thought gets in, without a reload, and the picker inside a row is
+               built from the project list this section carries. #}
+            <div class="dashboard-section" data-inbox>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <h2 class="h6 mb-0">Inbox <span class="text-muted fw-normal" data-inbox-count>({{ inbox_items|length }})</span></h2>
+                    <button type="button" class="btn btn-outline-secondary btn-sm inbox-add" data-inbox-add aria-label="Add to inbox">
+                        {{ icon("plus", 14) }} Add
+                    </button>
+                </div>
+                <p class="text-muted small mb-3" data-inbox-hint {% if not inbox_items %}hidden{% endif %}>Captured without a project. Pick where each one belongs and it becomes a to-do in that project's plan, above the first section.</p>
+                {# Revealed in place rather than in a dialog: capturing a thought is
+                   one box and one key, and the same gesture the day notes use. #}
+                <form class="inbox-capture mb-3" data-inbox-capture hidden>
+                    <textarea
+                        class="form-control form-control-sm"
+                        data-inbox-capture-field
+                        rows="2"
+                        maxlength="2000"
+                        placeholder="A thought to file later&hellip;"
+                        aria-label="A thought to put in the inbox"
+                    ></textarea>
+                    <div class="inbox-capture-controls">
+                        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-inbox-capture-cancel>Cancel</button>
+                    </div>
+                </form>
                 <p class="inbox-status" data-inbox-status role="status"></p>
                 <ul class="inbox-list" data-inbox-list>
                     {% for item in inbox_items %}{{ inbox_row(item) }}{% endfor %}
@@ -424,6 +444,7 @@
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/day-planner.js') }}"></script>
 <script src="{{ url_for('static', filename='js/inbox.js') }}"></script>
+<script src="{{ url_for('static', filename='js/new-matter.js') }}"></script>
 <script src="{{ url_for('static', filename='js/health-history.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mood.js') }}"></script>
 <script src="{{ url_for('static', filename='js/day-notes.js') }}"></script>

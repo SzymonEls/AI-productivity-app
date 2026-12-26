@@ -445,8 +445,8 @@ The schema in the code matches the latest migration (`20261216_0046`).
 
     **Capture is two doors into one endpoint.** `manifest.webmanifest` declares a `shortcuts`
     entry, which Android puts in the menu behind a long press on the installed app's icon; it
-    opens `/inbox/capture`, a page holding a textarea and a button and nothing else. The + beside
-    "Today" opens the same box in place on the home page, and both post to `POST /inbox`, which
+    opens `/inbox/capture`, a page holding a textarea and a button and nothing else. The + on
+    the home page's Inbox widget opens the same box in place, and both post to `POST /inbox`, which
     also takes a form body so a shortcut app or curl can reach it. The shortcut earns its keep by
     landing on the field instead of on the home page: the thought goes down before today's plan
     is on screen to argue with it, and the keyboard that comes up has a mic on it.
@@ -464,7 +464,7 @@ The schema in the code matches the latest migration (`20261216_0046`).
     whatever is already loose there, or at the end of a plan with no sections, so the first
     section - whose title the schedule, the timer and the API read - is left as it was. The text is
     folded onto one line, since a newline would end the item and a `# ` line would start a section. The
-    widget is rendered `hidden` rather than omitted when the inbox is empty: the + has to be able
+    widget is there even when the inbox is empty: the + on it has to be able
     to fill it without a reload, and the row markup and project list it clones come from the
     `<template>` that section carries.
 
@@ -741,7 +741,7 @@ The schema in the code matches the latest migration (`20261216_0046`).
     day and block ("Next: Thu 6 Nov · A"), amber with "Not planned" while there is none after
     today - today's own session is the one being worked on, not the next.
 
-26. **Mood is rated once a day and read as a week.** The button left of **Inbox** on the home
+26. **Mood is rated once a day and read as a week.** The button left of **+ Matter** on the home
     page opens a dialog of five numbers; picking one posts it to `POST /mood`
     ([app/mood/routes.py](../app/mood/routes.py)) and closes the dialog, and
     [mood.js](../app/static/js/mood.js) redraws the button and the ring from the answer. The day
@@ -982,7 +982,9 @@ The schema in the code matches the latest migration (`20261216_0046`).
       session as it was); the schedule archive asks after, from `matter_offer` in
       `POST /projects/schedule/session-done`'s answer (Matter done there posts
       `/matters/<id>/done` as JSON).
-    - **Home**: "Matters needing attention" sits before Calendar & notes while there is any, each
+    - **Home**: **+ Matter** beside "Today" asks for a name in place
+      ([new-matter.js](../app/static/js/new-matter.js)), posts it to `/matters/create` and lands on
+      the new matter's page. "Matters needing attention" sits before Calendar & notes while there is any, each
       with why, Postpone (a few days, a week or two, or a date) and Plan.
     - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter` (and `postponed_times` once it has been put off).
     - **MCP**: list_matters, get_matter (plan, done when, chain, tracked time), create_matter,
