@@ -31,9 +31,9 @@
                 <input class="form-control" type="date" id="trackingDate" name="date" value="{{ selected_day.isoformat() if selected_day else '' }}" data-date-input data-default-date="{{ today.isoformat() }}" {% if all_dates %}disabled{% endif %}>
             </div>
             <div class="col-md-4">
-                <label class="form-label" for="trackingProject">Project</label>
+                <label class="form-label" for="trackingProject">{{ "Matter" if demo_mode else "Project" }}</label>
                 <select class="form-select" id="trackingProject" name="project_id">
-                    <option value="">All projects</option>
+                    <option value="">All {{ "matter" if demo_mode else "project" }}s</option>
                     {% for project in projects %}
                         <option value="{{ project.id }}" {% if selected_project and selected_project.id == project.id %}selected{% endif %}>
                             {{ project.title }}
@@ -121,7 +121,7 @@
         <section class="card shadow-sm h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-baseline gap-3 mb-3">
-                    <h2 class="h5 mb-0">{% if all_dates %}Project over time{% else %}Project time on the selected day{% endif %}</h2>
+                    <h2 class="h5 mb-0">{% if all_dates %}{{ "Matter" if demo_mode else "Project" }} over time{% else %}{{ "Matter" if demo_mode else "Project" }} time on the selected day{% endif %}</h2>
                     {% if selected_project %}
                         <span class="small text-muted">{{ selected_project.title }}</span>
                     {% endif %}
@@ -145,7 +145,7 @@
                         {% endfor %}
                     </div>
                 {% else %}
-                    <p class="text-muted mb-0">Select a project to see the breakdown by day.</p>
+                    <p class="text-muted mb-0">Select a {{ "matter" if demo_mode else "project" }} to see the breakdown by day.</p>
                 {% endif %}
             </div>
         </section>
@@ -159,7 +159,7 @@
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
             <div>
                 <h2 class="h5 mb-1">Sessions</h2>
-                <p class="text-muted mb-0">You can manually edit the project, time range, and description, or delete the entry.</p>
+                <p class="text-muted mb-0">You can manually edit the {{ "matter" if demo_mode else "project" }}, time range, and description, or delete the entry.</p>
             </div>
         </div>
 
@@ -168,7 +168,7 @@
                 <table class="table align-middle">
                     <thead>
                         <tr>
-                            <th>Project</th>
+                            <th>{{ "Matter" if demo_mode else "Project" }}</th>
                             <th>Start</th>
                             <th>End</th>
                             <th>Duration</th>

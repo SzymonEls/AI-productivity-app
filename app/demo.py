@@ -27,9 +27,6 @@ from .models import (
     Project,
     ProjectDaySlot,
     ProjectTimeEntry,
-    ProjectTimelineGroup,
-    ProjectTimelineItem,
-    Task,
     User,
 )
 
@@ -38,6 +35,20 @@ from .models import (
 # to go through; logout is a GET and never reaches the guard.
 DEMO_ALLOWED_ENDPOINTS = frozenset({"auth.login"})
 DEMO_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+# The demo shows matters only. Projects, tasks and the inbox are what matters
+# are replacing (ARCHITECTURE.md, point 32), so in demo mode the templates leave
+# them out and these pages, still reachable by address, lead to the Matters tab.
+DEMO_HIDDEN_ENDPOINTS = frozenset(
+    {
+        "inbox.capture_page",
+        "projects.archived_projects",
+        "projects.create_project",
+        "projects.dashboard",
+        "projects.timeline_view",
+        "tasks.tasks_page",
+    }
+)
 
 # Relative link in the rendered document, e.g. href="docs/ARCHITECTURE.md".
 # Anything already absolute, protocol-relative or an anchor is left alone.
@@ -55,6 +66,7 @@ def register_demo_mode(app):
     app.jinja_env.globals["demo_banner_message"] = app.config.get("DEMO_BANNER_MESSAGE", "")
     app.jinja_env.globals["demo_doc_html"] = _render_demo_doc(app)
     _register_write_guard(app)
+    _register_hidden_pages(app)
     _register_seed_command(app)
 
 
@@ -120,6 +132,16 @@ def _register_write_guard(app):
         return redirect(request.referrer or url_for("main.home"))
 
 
+def _register_hidden_pages(app):
+    """Send the pages the demo leaves out to the Matters tab."""
+
+    @app.before_request
+    def skip_hidden_pages():
+        if request.method == "GET" and request.endpoint in DEMO_HIDDEN_ENDPOINTS:
+            return redirect(url_for("matters.index"))
+        return None
+
+
 def _register_seed_command(app):
     @app.cli.command("seed-demo")
     @click.option("--reset", is_flag=True, help="Delete the demo account first and seed it again.")
@@ -147,7 +169,7 @@ def seed_demo_data(app, reset=False):
 
     try:
         if existing:
-            # Projects, timeline, time entries and the daily plan all cascade
+            # Matters, time entries and the daily plan all cascade
             # off User, so deleting the account clears the whole demo.
             db.session.delete(existing)
             db.session.flush()
@@ -157,13 +179,10 @@ def seed_demo_data(app, reset=False):
         db.session.add(user)
         db.session.flush()
 
-        projects = _seed_projects(user)
         matters = _seed_matters(user)
-        _seed_timeline(user, projects)
-        _seed_day_slots(user, projects, matters)
+        _seed_day_slots(user, matters)
         _seed_day_notes(user)
-        _seed_tasks(user)
-        _seed_time_entries(user, projects)
+        _seed_time_entries(user, matters)
 
         db.session.commit()
     except SQLAlchemyError as error:
@@ -171,147 +190,14 @@ def seed_demo_data(app, reset=False):
         click.echo(f"Seeding failed: {error}")
         return
 
-    click.echo(f"Seeded demo account {email} with {len(projects)} projects and {len(matters)} matters.")
-
-
-def _seed_projects(user):
-    """Create sample projects covering every flag the UI can render."""
-
-    definitions = [
-        {
-            "title": "Portfolio website",
-            "short_goal": "Ship a personal site that gets me interviews.",
-            "is_starred": True,
-            # Fills the Waiting tab of the Projects page: the site cannot launch
-            # before there is a demo to link to.
-            "waiting_for": ("This productivity app", "Read-only demo for the portfolio"),
-            "long_goal": (
-                "# Content\n"
-                "- [x] Pick the three projects worth showing\n"
-                "- [x] Write the case study for this app\n"
-                "- [ ] Record a 90-second walkthrough\n"
-                "\n"
-                "# Build\n"
-                "- [x] Static layout, mobile first\n"
-                "- [ ] Dark mode that respects the system setting\n"
-                "- [ ] Lighthouse above 95 on every page\n"
-                "\n"
-                "# Launch\n"
-                "- [ ] Custom domain and certificate\n"
-                "- [ ] Share on LinkedIn\n"
-            ),
-            "archived_long_goal": (
-                "# Research\n"
-                "- [x] Look at fifteen developer portfolios\n"
-                "- [x] Decide against a template\n"
-            ),
-        },
-        {
-            "title": "This productivity app",
-            "short_goal": "Keep the tool I actually use every day in good shape.",
-            "is_starred": True,
-            "long_goal": (
-                "# Now\n"
-                "- [x] Block editor for project plans\n"
-                "- [x] Timeline with drag and drop\n"
-                "- [ ] Read-only demo for the portfolio\n"
-                "\n"
-                "# Next\n"
-                "- [ ] Export a project plan to Markdown\n"
-                "- [ ] Weekly summary of tracked time\n"
-                "\n"
-                "# Someday\n"
-                "- [ ] Optional Postgres backend\n"
-                "- [ ] Keyboard-only navigation\n"
-            ),
-        },
-        {
-            "title": "Learning Rust",
-            "short_goal": "Get comfortable enough to write a small CLI tool.",
-            "long_goal": (
-                "# Fundamentals\n"
-                "- [x] Ownership and borrowing\n"
-                "- [x] Traits and generics\n"
-                "- [ ] Lifetimes without guessing\n"
-                "\n"
-                "# Practice\n"
-                "- [ ] Rewrite my log parser in Rust\n"
-                "- [ ] Publish it on crates.io\n"
-            ),
-        },
-        {
-            "title": "Home server",
-            "short_goal": "Self-host the services I would otherwise rent.",
-            "long_goal": (
-                "# Infrastructure\n"
-                "- [x] Docker Compose for every service\n"
-                "- [x] nginx in front, certificates from certbot\n"
-                "- [ ] Off-site backup that I have actually restored from\n"
-                "\n"
-                "# Services\n"
-                "- [x] This app\n"
-                "- [ ] Photo library\n"
-            ),
-        },
-        {
-            "title": "Health",
-            "short_goal": "Move more, sleep at a sane hour.",
-            "is_private": True,
-            "long_goal": (
-                "# Routine\n"
-                "- [x] Walk after lunch\n"
-                "- [ ] Strength training twice a week\n"
-                "- [ ] Screens off by 23:00\n"
-                "\n"
-                "*Private projects are hidden behind a click in the interface.*\n"
-            ),
-        },
-        {
-            "title": "Conference talk",
-            "short_goal": "Give the SQLite talk at the local meetup.",
-            "long_goal": (
-                "# Talk\n"
-                "- [x] Outline\n"
-                "- [x] Slides\n"
-                "- [x] Delivered on 14 May\n"
-                "\n"
-                "Went better than expected. Archived until the next call for papers.\n"
-            ),
-            "is_archived": True,
-        },
-    ]
-
-    projects = []
-    for definition in definitions:
-        project = Project(
-            owner=user,
-            title=definition["title"],
-            short_goal=definition["short_goal"],
-            long_goal=definition["long_goal"],
-            archived_long_goal=definition.get("archived_long_goal", ""),
-            is_starred=definition.get("is_starred", False),
-            is_private=definition.get("is_private", False),
-            is_archived=definition.get("is_archived", False),
-        )
-        db.session.add(project)
-        projects.append(project)
-
-    by_title = {project.title: project for project in projects}
-    for definition, project in zip(definitions, projects):
-        if "waiting_for" in definition:
-            title, note = definition["waiting_for"]
-            project.waiting_for = by_title[title]
-            project.waiting_for_note = note
-
-    db.session.flush()
-    return projects
+    click.echo(f"Seeded demo account {email} with {len(matters)} matters.")
 
 
 def _seed_matters(user):
     """Create sample matters, one for every state the Matters tab can show.
 
-    Two need attention (one with sessions still to plan, one with none), one is
-    OK because its session is planned, one because it waits for another, one is
+    Two need attention, short of planned sessions, two are OK because theirs are
+    planned, one is OK because it waits for another, one is
     postponed for the third time and so wears the "Close?" badge, and one is
     done. Their sessions are booked in ``_seed_day_slots``. Returned by title.
     """
@@ -348,6 +234,18 @@ def _seed_matters(user):
             "sessions_needed": 2,
             "session_deadline": today + timedelta(days=4),
             "plan": "- [ ] Problems 1-4\n- [ ] Problems 5-8\n",
+        },
+        {
+            "title": "Scholarship application",
+            "done_when": "The confirmation e-mail has arrived.",
+            "sessions_needed": 2,
+            "session_deadline": today + timedelta(days=9),
+            "plan": (
+                "- [x] Read the rules\n"
+                "- [ ] Write the statement\n"
+                "- [ ] Collect the certificates\n"
+                "- [ ] Send it\n"
+            ),
         },
         {
             "title": "Plan the ski trip",
@@ -395,86 +293,31 @@ def _seed_matters(user):
     return matters
 
 
-def _seed_timeline(user, projects):
+def _seed_day_slots(user, matters):
     """
-    Lay the active projects out on the timeline.
+    Book today's A/B/C, two later sessions and two already done.
 
-    The dashboard seeds a timeline itself on GET when none exists
-    (``_get_or_create_timeline`` in app/projects/routes.py), which would still
-    happen in demo mode because the guard only stops writes. Building the
-    timeline here makes that a no-op.
-    """
-    active = [project for project in projects if not project.is_archived]
-
-    backlog = ProjectTimelineGroup(owner=user, is_backlog=True, position=0)
-    in_progress = ProjectTimelineGroup(owner=user, name="In progress", position=1)
-    this_quarter = ProjectTimelineGroup(owner=user, name="This quarter", position=2)
-    db.session.add_all([backlog, in_progress, this_quarter])
-    db.session.flush()
-
-    layout = [
-        (in_progress, active[:2]),
-        (this_quarter, active[2:4]),
-        (backlog, active[4:]),
-    ]
-    for group, group_projects in layout:
-        for position, project in enumerate(group_projects):
-            db.session.add(
-                ProjectTimelineItem(
-                    owner=user,
-                    group=group,
-                    project=project,
-                    item_type="project",
-                    is_private=project.is_private,
-                    position=position,
-                )
-            )
-
-    db.session.add(
-        ProjectTimelineItem(
-            owner=user,
-            group=in_progress,
-            item_type="note",
-            title="Reminder",
-            body="Notes can sit on the timeline next to projects.",
-            position=len(active[:2]),
-        )
-    )
-    db.session.flush()
-
-
-def _seed_day_slots(user, projects, matters):
-    """
-    Book today's A/B/C, a few later sessions and two already done.
-
-    Deliberately leaves several projects without a future slot so the
-    "Not scheduled" list on the dashboard has something in it, and the lab
-    report one session short, so it needs attention.
+    Leaves the lab report and the problem set one session short each, so both
+    need attention.
     """
     from .projects.slots import today_local
-
-    active = [project for project in projects if not project.is_archived]
-    if len(active) < 3:
-        return
 
     today = today_local()
     bookings = [
         (today - timedelta(days=5), "B", matters["Set up the new laptop"]),
         (today - timedelta(days=1), "B", matters["Physics lab report"]),
-        (today, "A", active[0]),
+        (today, "A", matters["Algebra problem set 5"]),
         (today, "B", matters["Physics lab report"]),
-        (today, "C", active[2]),
-        # A project in today's A slot may hold later sessions too.
-        (today + timedelta(days=2), "A", active[0]),
+        (today, "C", matters["Scholarship application"]),
         (today + timedelta(days=3), "A", matters["Plan the ski trip"]),
-        (today + timedelta(days=3), "B", active[3] if len(active) > 3 else active[1]),
+        (today + timedelta(days=4), "A", matters["Scholarship application"]),
     ]
 
-    for day, slot, project in bookings:
+    for day, slot, matter in bookings:
         db.session.add(
             ProjectDaySlot(
                 owner=user,
-                project=project,
+                project=matter,
                 slot_date=day,
                 slot=slot,
                 # The days gone by are done, and one of today's sessions too, so the
@@ -510,35 +353,7 @@ def _seed_day_notes(user):
     db.session.flush()
 
 
-def _seed_tasks(user):
-    """A handful of tasks: one left over from a day gone, a few today and ahead,
-    one with no date and one already done, so every group on the Tasks page and
-    the home page's box have something in them.
-    """
-    from .projects.slots import today_local
-    from .time_tracking.service import utc_now
-
-    today = today_local()
-    tasks = [
-        ("Send the invoice for September", today - timedelta(days=2), False),
-        ("Reply to the landlord", today, False),
-        ("Book the dentist", today, True),
-        ("Renew the domain", today + timedelta(days=1), False),
-        ("Water the plants", today + timedelta(days=3), False),
-        ("Read chapter 4 of the course book", None, False),
-    ]
-
-    for title, day, done in tasks:
-        db.session.add(
-            Task(owner=user, title=title, due_date=day, is_done=done, done_at=utc_now() if done else None)
-        )
-    # One that comes back, so the ↻ and "Next: …" have something to show.
-    db.session.add(Task(owner=user, title="Take out the recycling", due_date=today, repeat_rule="weekly"))
-
-    db.session.flush()
-
-
-def _seed_time_entries(user, projects):
+def _seed_time_entries(user, matters):
     """
     Spread finished work sessions over the last two weeks so the time-tracking
     charts have something to draw.
@@ -546,18 +361,23 @@ def _seed_time_entries(user, projects):
     Dates are relative to now, so the demo never looks stale. No entry is left
     running: an open timer would look frozen when pause is blocked.
     """
-    trackable = [project for project in projects if not project.is_archived][:4]
-    if not trackable:
-        return
+    trackable = [
+        matters[title]
+        for title in (
+            "Physics lab report",
+            "Algebra problem set 5",
+            "Scholarship application",
+            "Plan the ski trip",
+        )
+    ]
 
     descriptions = [
-        "Content pass",
-        "Layout work",
+        "First draft",
         "Reading and notes",
-        "Bug fixing",
-        "Refactoring",
+        "Working through the problems",
+        "Checking the numbers",
+        "Comparing options",
         "Planning the next step",
-        "Reviewing yesterday's work",
     ]
 
     generator = random.Random(20260801)
