@@ -158,8 +158,9 @@ def seed_demo_data(app, reset=False):
         db.session.flush()
 
         projects = _seed_projects(user)
+        matters = _seed_matters(user)
         _seed_timeline(user, projects)
-        _seed_day_slots(user, projects)
+        _seed_day_slots(user, projects, matters)
         _seed_day_notes(user)
         _seed_tasks(user)
         _seed_time_entries(user, projects)
@@ -170,7 +171,7 @@ def seed_demo_data(app, reset=False):
         click.echo(f"Seeding failed: {error}")
         return
 
-    click.echo(f"Seeded demo account {email} with {len(projects)} projects.")
+    click.echo(f"Seeded demo account {email} with {len(projects)} projects and {len(matters)} matters.")
 
 
 def _seed_projects(user):
@@ -306,6 +307,94 @@ def _seed_projects(user):
     return projects
 
 
+def _seed_matters(user):
+    """Create sample matters, one for every state the Matters tab can show.
+
+    Two need attention (one with sessions still to plan, one with none), one is
+    OK because its session is planned, one because it waits for another, one is
+    postponed for the third time and so wears the "Close?" badge, and one is
+    done. Their sessions are booked in ``_seed_day_slots``. Returned by title.
+    """
+    from .projects.slots import today_local
+    from .time_tracking.service import utc_now
+
+    today = today_local()
+    definitions = [
+        {
+            "title": "Physics lab report",
+            "done_when": "The report is uploaded and the tutor has confirmed it.",
+            "sessions_needed": 3,
+            "session_deadline": today + timedelta(days=6),
+            "plan": (
+                "# Measurements\n"
+                "- [x] Collect the readings\n"
+                "- [x] Estimate the errors\n"
+                "\n"
+                "# Report\n"
+                "- [ ] Plot the results\n"
+                "- [ ] Write the conclusions\n"
+                "- [ ] Check it against the template\n"
+            ),
+        },
+        {
+            "title": "Lab presentation",
+            "sessions_needed": 2,
+            "session_deadline": today + timedelta(days=12),
+            "waiting_for": "Physics lab report",
+            "plan": "- [ ] Pick the three charts worth showing\n- [ ] Rehearse once out loud\n",
+        },
+        {
+            "title": "Algebra problem set 5",
+            "sessions_needed": 2,
+            "session_deadline": today + timedelta(days=4),
+            "plan": "- [ ] Problems 1-4\n- [ ] Problems 5-8\n",
+        },
+        {
+            "title": "Plan the ski trip",
+            "done_when": "The room is booked and everyone knows the dates.",
+            "plan": "- [x] Agree on the dates\n- [ ] Compare three places to stay\n- [ ] Book the room\n",
+        },
+        {
+            "title": "Renew the passport",
+            "postponed_until": today + timedelta(days=20),
+            "postpone_count": 3,
+            "plan": "- [ ] New photo\n- [ ] Book an appointment at the office\n",
+        },
+        {
+            "title": "Set up the new laptop",
+            "is_done": True,
+            "plan": "- [x] Move the files\n- [x] Turn on backups\n",
+        },
+    ]
+
+    matters = {}
+    for definition in definitions:
+        is_done = definition.get("is_done", False)
+        matter = Project(
+            owner=user,
+            title=definition["title"],
+            short_goal=definition.get("done_when", ""),
+            long_goal=definition["plan"],
+            is_matter=True,
+            sessions_needed=definition.get("sessions_needed", 1),
+            session_deadline=definition.get("session_deadline"),
+            postponed_until=definition.get("postponed_until"),
+            postpone_count=definition.get("postpone_count", 0),
+            # Marking a matter done archives it (mark_done in matters/service.py).
+            is_archived=is_done,
+            done_at=utc_now() if is_done else None,
+        )
+        db.session.add(matter)
+        matters[matter.title] = matter
+
+    for definition in definitions:
+        if "waiting_for" in definition:
+            matters[definition["title"]].waiting_for = matters[definition["waiting_for"]]
+
+    db.session.flush()
+    return matters
+
+
 def _seed_timeline(user, projects):
     """
     Lay the active projects out on the timeline.
@@ -354,12 +443,13 @@ def _seed_timeline(user, projects):
     db.session.flush()
 
 
-def _seed_day_slots(user, projects):
+def _seed_day_slots(user, projects, matters):
     """
-    Book today's A/B/C and a few later sessions.
+    Book today's A/B/C, a few later sessions and two already done.
 
     Deliberately leaves several projects without a future slot so the
-    "Not scheduled" list on the dashboard has something in it.
+    "Not scheduled" list on the dashboard has something in it, and the lab
+    report one session short, so it needs attention.
     """
     from .projects.slots import today_local
 
@@ -369,11 +459,14 @@ def _seed_day_slots(user, projects):
 
     today = today_local()
     bookings = [
+        (today - timedelta(days=5), "B", matters["Set up the new laptop"]),
+        (today - timedelta(days=1), "B", matters["Physics lab report"]),
         (today, "A", active[0]),
-        (today, "B", active[1]),
+        (today, "B", matters["Physics lab report"]),
         (today, "C", active[2]),
         # A project in today's A slot may hold later sessions too.
         (today + timedelta(days=2), "A", active[0]),
+        (today + timedelta(days=3), "A", matters["Plan the ski trip"]),
         (today + timedelta(days=3), "B", active[3] if len(active) > 3 else active[1]),
     ]
 
@@ -384,8 +477,9 @@ def _seed_day_slots(user, projects):
                 project=project,
                 slot_date=day,
                 slot=slot,
-                # One of today's sessions is finished, so the demo shows that state too.
-                is_done=(day == today and slot == "B"),
+                # The days gone by are done, and one of today's sessions too, so the
+                # demo shows a finished block next to the ones still to do.
+                is_done=(day < today or (day == today and slot == "A")),
             )
         )
 
