@@ -201,7 +201,7 @@ The schema in the code matches the latest migration (`20261216_0046`).
    `inject_feature_flags` — that context processor runs on every render and already queries the database,
    so the flag is a Jinja global instead. Point 5 still applies in demo mode: the guard only stops writes
    on `POST`/`PUT`/`PATCH`/`DELETE`, so the timeline still seeds itself on a GET. The demo shows
-   matters only: the templates leave out projects, tasks, the inbox and the switcher when `demo_mode`
+   matters only: the templates leave out projects, tasks, the inbox, the tags and the switcher when `demo_mode`
    is on, `DEMO_HIDDEN_ENDPOINTS` leads their pages to the Matters tab, and `seed-demo` creates none.
 
 10. **A day off moves the bookings newest first.** `shift_bookings_forward`

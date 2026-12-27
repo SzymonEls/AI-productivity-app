@@ -32,13 +32,14 @@ DEMO_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 # The demo shows matters only. Projects, tasks and the inbox are what matters
 # are replacing (ARCHITECTURE.md, point 32), so in demo mode the templates leave
-# them out and these pages, still reachable by address, lead to the Matters tab.
+# them out, and the tags with them, and these pages, still reachable by address, lead to the Matters tab.
 DEMO_HIDDEN_ENDPOINTS = frozenset(
     {
         "inbox.capture_page",
         "projects.archived_projects",
         "projects.create_project",
         "projects.dashboard",
+        "projects.tags_page",
         "projects.timeline_view",
         "tasks.tasks_page",
     }

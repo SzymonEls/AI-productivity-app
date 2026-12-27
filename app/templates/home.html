@@ -400,6 +400,7 @@
                 </div>
             </div>
 
+            {% if not demo_mode %}
             {# The tags live in the plans as text and are searched for on the page
                this leads to, not here: the home page would otherwise pay for a
                list nobody may look at. #}
@@ -408,6 +409,7 @@
                 <p class="text-muted small mb-3">Whatever you marked with a <code>#tag</code> in a plan's list.</p>
                 <a href="{{ url_for('projects.tags_page') }}" class="btn btn-outline-secondary btn-sm">Show tags</a>
             </div>
+            {% endif %}
         </aside>
     </div>
 </div>
