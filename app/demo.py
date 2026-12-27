@@ -3,25 +3,19 @@ Read-only public demo mode, switched on with DEMO_MODE in the environment.
 
 Everything here is wired up once, while `create_app()` runs. When DEMO_MODE is
 off, `register_demo_mode` returns immediately after setting a single Jinja
-global, so a normal installation registers no request hook, no context
-processor and reads no file - request handling is byte-for-byte what it was
+global, so a normal installation registers no request hook and no context
+processor - request handling is byte-for-byte what it was
 before this module existed.
 """
 
-import os
 import random
-import re
 from datetime import datetime, timedelta, timezone
 
 import click
 from flask import flash, jsonify, redirect, request, url_for
-from markupsafe import Markup
 from sqlalchemy.exc import SQLAlchemyError
 
-from config import BASE_DIR
-
 from .extensions import db
-from .markdown_utils import render_markdown
 from .models import (
     DayNote,
     Project,
@@ -50,10 +44,6 @@ DEMO_HIDDEN_ENDPOINTS = frozenset(
     }
 )
 
-# Relative link in the rendered document, e.g. href="docs/ARCHITECTURE.md".
-# Anything already absolute, protocol-relative or an anchor is left alone.
-RELATIVE_LINK_PATTERN = re.compile(r'\b(href|src)="(?!\w+:|//|/|#)([^"]+)"')
-
 
 def register_demo_mode(app):
     """Install demo mode, or get out of the way entirely when it is off."""
@@ -64,51 +54,9 @@ def register_demo_mode(app):
 
     app.jinja_env.globals["demo_mode"] = True
     app.jinja_env.globals["demo_banner_message"] = app.config.get("DEMO_BANNER_MESSAGE", "")
-    app.jinja_env.globals["demo_doc_html"] = _render_demo_doc(app)
     _register_write_guard(app)
     _register_hidden_pages(app)
     _register_seed_command(app)
-
-
-def _render_demo_doc(app):
-    """
-    Render the Markdown file advertised on the login page.
-
-    Read and converted once per process: the login page only ever interpolates
-    the finished Markup.
-    """
-    document_path = app.config.get("DEMO_DOC_PATH", "README.md")
-    if not os.path.isabs(document_path):
-        document_path = os.path.join(BASE_DIR, document_path)
-
-    try:
-        with open(document_path, encoding="utf-8") as document:
-            content = document.read()
-    except OSError:
-        # A missing or unreadable file must not take the login page down.
-        app.logger.warning("Demo document not found: %s", document_path)
-        return ""
-
-    html = render_markdown(content)
-    return _absolutize_links(html, app.config.get("DEMO_DOC_BASE_URL", ""))
-
-
-def _absolutize_links(html, base_url):
-    """
-    Point the document's relative links at the repository.
-
-    Markdown docs link to sibling files (``docs/ARCHITECTURE.md``). Those paths
-    mean nothing to a browser sitting on the login page, so without this every
-    such link is a dead end.
-    """
-    if not html or not base_url:
-        return html
-
-    base_url = base_url.rstrip("/") + "/"
-    rewritten = RELATIVE_LINK_PATTERN.sub(
-        lambda match: f'{match.group(1)}="{base_url}{match.group(2)}"', str(html)
-    )
-    return Markup(rewritten)
 
 
 def _register_write_guard(app):

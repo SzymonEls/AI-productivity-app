@@ -105,10 +105,6 @@ class Config:
     LOGIN_BLOCK_MINUTES = int(os.environ.get("LOGIN_BLOCK_MINUTES", "5") or 5)
     # Read-only public demo. Off by default; see app/demo.py.
     DEMO_MODE = parse_bool(os.environ.get("DEMO_MODE"), False)
-    DEMO_DOC_PATH = os.environ.get("DEMO_DOC_PATH", "README.md").strip() or "README.md"
-    DEMO_DOC_BASE_URL = os.environ.get(
-        "DEMO_DOC_BASE_URL", "https://github.com/SzymonEls/AI-productivity-app/blob/main/"
-    ).strip()
     DEMO_BLOCK_MESSAGE = (
         os.environ.get("DEMO_BLOCK_MESSAGE", "").strip()
         or "Demo mode - changes are disabled."
