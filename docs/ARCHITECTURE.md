@@ -203,6 +203,12 @@ The schema in the code matches the latest migration (`20261216_0046`).
    on `POST`/`PUT`/`PATCH`/`DELETE`, so the timeline still seeds itself on a GET. The demo shows
    matters only: the templates leave out projects, tasks, the inbox, the tags and the switcher when `demo_mode`
    is on, `DEMO_HIDDEN_ENDPOINTS` leads their pages to the Matters tab, and `seed-demo` creates none.
+   The sample data is dated relative to the day it was seeded, so the first page a signed-in visitor
+   opens on a new day (in `CALENDAR_TIMEZONE`) leads to `/demo/refresh`, a waiting page
+   ([demo_refresh.html](../app/templates/demo_refresh.html)) that posts to the same address, has the
+   account seeded again and then opens the page asked for. The date of the data is the demo account's
+   `created_at`. The account keeps its id and session token, so nobody else is signed out, and the
+   first of several simultaneous requests does the work. If it fails, that visitor sees the old data for the day.
 
 10. **A day off moves the bookings newest first.** `shift_bookings_forward`
     ([app/projects/slots.py](../app/projects/slots.py)) pushes every booking from the chosen day

@@ -1783,6 +1783,28 @@
     text-transform: uppercase;
 }
 
+/* The waiting page while the demo's sample data is rebuilt (demo_refresh.html). */
+.demo-refresh {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 1rem;
+}
+
+.demo-refresh-card {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    width: min(26rem, 100%);
+    padding: 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--foreground);
+    text-align: center;
+}
+
 /* ---------------------------------------------------------------- */
 /* Daily project slots (A/B/C), the schedule page and the planner.    */
 /* ---------------------------------------------------------------- */
