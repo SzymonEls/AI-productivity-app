@@ -67,7 +67,7 @@
                 >
                     <span class="app-brand-mark" aria-hidden="true">◆</span>
                 </a>
-                {% if current_user.is_authenticated %}
+                {% if current_user.is_authenticated and not demo_mode %}
                     <button
                         type="button"
                         class="project-switcher-button"
@@ -117,15 +117,20 @@
                         <a class="nav-link {% if request.endpoint == 'projects.schedule' %}active{% endif %}" href="{{ url_for('projects.schedule') }}">
                             {{ icon("calendar") }}Schedule
                         </a>
+                        {# The demo shows matters only: see DEMO_HIDDEN_ENDPOINTS in app/demo.py. #}
+                        {% if not demo_mode %}
                         <a class="nav-link {% if request.endpoint and request.endpoint.startswith('tasks.') %}active{% endif %}" href="{{ url_for('tasks.tasks_page') }}">
                             {{ icon("list-checks") }}Tasks
                         </a>
+                        {% endif %}
                         <a class="nav-link {% if request.endpoint and request.endpoint.startswith('matters.') %}active{% endif %}" href="{{ url_for('matters.index') }}">
                             {{ icon("square-check") }}Matters
                         </a>
+                        {% if not demo_mode %}
                         <a class="nav-link {% if request.endpoint == 'projects.timeline_view' %}active{% endif %}" href="{{ url_for('projects.timeline_view') }}">
                             {{ icon("folder") }}Projects
                         </a>
+                        {% endif %}
                         <a class="nav-link {% if request.endpoint and request.endpoint.startswith('time_tracking.') %}active{% endif %}" href="{{ url_for('time_tracking.index') }}">
                             {{ icon("clock") }}Time tracking
                         </a>
@@ -207,7 +212,7 @@
         </div>
     </nav>
 
-    {% if current_user.is_authenticated %}
+    {% if current_user.is_authenticated and not demo_mode %}
     <div class="switcher-overlay" data-switcher-overlay role="dialog" aria-modal="true" aria-label="Project switcher" hidden>
         <div class="switcher-panel" data-switcher-panel>
             <div class="switcher-search">
@@ -279,6 +284,7 @@
                             <button type="button" class="settings-segment" data-value="system">System</button>
                         </div>
                     </div>
+                    {% if not demo_mode %}
                     <div class="settings-group">
                         <div class="settings-label">{{ icon("columns") }}Project page layout</div>
                         <p class="settings-hint">Where “Thoughts” and “Statistics” sit on a project page.</p>
@@ -287,6 +293,7 @@
                             <button type="button" class="settings-segment" data-value="stacked">Above the plan</button>
                         </div>
                     </div>
+                    {% endif %}
                     <div class="settings-group">
                         <div class="settings-label">{{ icon("sparkles") }}Plan editor</div>
                         <p class="settings-hint">“Blocks” is the modern editor with drag-to-reorder and autosave. “Markdown” is the classic editor.</p>
@@ -297,7 +304,7 @@
                     </div>
                     <div class="settings-group">
                         <div class="settings-label">{{ icon("calendar") }}Schedule view</div>
-                        <p class="settings-hint">“Calendar” is a week-by-week grid, each day split into sessions, events and notes, and tasks. “Sheets” is the classic tear-off sheets.</p>
+                        <p class="settings-hint">“Calendar” is a week-by-week grid, each day split into sessions, events and notes{% if not demo_mode %}, and tasks{% endif %}. “Sheets” is the classic tear-off sheets.</p>
                         <div class="settings-segments" role="group" aria-label="Schedule view" data-setting="schedule-view">
                             <button type="button" class="settings-segment" data-value="calendar">Calendar</button>
                             <button type="button" class="settings-segment" data-value="sheets">Sheets</button>

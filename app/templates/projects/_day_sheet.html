@@ -114,7 +114,7 @@
                 data-fill-slot
                 data-date="{{ day.date.isoformat() }}"
                 data-slot="{{ entry.slot }}"
-            ><span class="visually-hidden">Choose a project for block {{ entry.slot }} on {{ day.date.strftime('%d %b') }}</span></button>
+            ><span class="visually-hidden">Choose a {{ "matter" if demo_mode else "project" }} for block {{ entry.slot }} on {{ day.date.strftime('%d %b') }}</span></button>
         {% endif %}
     </li>
 {% endmacro %}
@@ -172,7 +172,7 @@
            day, like a session, but it is not one, so it gets its own list
            rather than a fourth block. Live in the archive too - a task finished
            late is ticked off on the day it was meant for. #}
-        {{ day_tasks(day.date, day.tasks, day.today) }}
+        {% if not demo_mode %}{{ day_tasks(day.date, day.tasks, day.today) }}{% endif %}
         {{ day_notes(day) }}
     </article>
 {% endmacro %}

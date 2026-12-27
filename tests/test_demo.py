@@ -8,6 +8,7 @@ Run with ``python -m unittest discover tests`` from the repository root.
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 _DB_DIR = tempfile.mkdtemp(prefix="demo-test-")
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_DB_DIR, 'app.db')}"
@@ -17,7 +18,8 @@ from app import create_app  # noqa: E402
 from app.demo import seed_demo_data  # noqa: E402
 from app.extensions import db  # noqa: E402
 from app.matters.service import matter_state, suggests_close  # noqa: E402
-from app.models import Project, User  # noqa: E402
+from app.models import Project, Task, User  # noqa: E402
+from config import Config  # noqa: E402
 
 EMAIL = "sample@example.com"
 
@@ -50,6 +52,7 @@ class DemoMattersTest(unittest.TestCase):
                 "Algebra problem set 5": "attention",
                 "Lab presentation": "ok",
                 "Plan the ski trip": "ok",
+                "Scholarship application": "ok",
                 "Renew the passport": "ok",
                 "Set up the new laptop": "done",
             },
@@ -62,7 +65,49 @@ class DemoMattersTest(unittest.TestCase):
     def test_seeding_again_with_reset_leaves_one_set(self):
         seed_demo_data(self.app, reset=True)
         user = User.query.filter_by(email=EMAIL).one()
-        self.assertEqual(Project.query.filter_by(user_id=user.id, is_matter=True).count(), 6)
+        self.assertEqual(Project.query.filter_by(user_id=user.id, is_matter=True).count(), 7)
+
+    def test_there_are_no_projects_or_tasks(self):
+        user = User.query.filter_by(email=EMAIL).one()
+        self.assertEqual(Project.query.filter_by(user_id=user.id, is_matter=False).count(), 0)
+        self.assertEqual(Task.query.filter_by(user_id=user.id).count(), 0)
+
+
+class DemoPagesTest(unittest.TestCase):
+    """What the demo leaves out, and that an ordinary installation keeps it."""
+
+    HIDDEN = ("/tasks", "/inbox/capture", "/projects/timeline-view", "/projects/archived", "/projects/create")
+
+    def _client(self, demo):
+        with mock.patch.object(Config, "DEMO_MODE", demo):
+            app = create_app()
+        app.config.update(DEFAULT_LOGIN_EMAIL=EMAIL, DEFAULT_LOGIN_PASSWORD="sample")
+        with app.app_context():
+            seed_demo_data(app, reset=True)
+        client = app.test_client()
+        answer = client.post("/auth/login", data={"email": EMAIL, "password": "sample"})
+        self.assertEqual(answer.status_code, 302)
+        return client
+
+    def test_the_demo_shows_matters_only(self):
+        client = self._client(demo=True)
+        for address in self.HIDDEN:
+            answer = client.get(address)
+            self.assertEqual((address, answer.status_code), (address, 302))
+            self.assertTrue(answer.headers["Location"].endswith("/matters/"), address)
+        home = client.get("/").get_data(as_text=True)
+        self.assertTrue("Matters needing attention" in home)
+        for gone in ("data-inbox-list", "Not scheduled", "data-task-list", 'href="/tasks"', "project-switcher-button"):
+            self.assertFalse(gone in home, gone)
+        self.assertFalse("data-task-list" in client.get("/projects/schedule").get_data(as_text=True))
+
+    def test_without_demo_mode_everything_stays(self):
+        client = self._client(demo=False)
+        for address in self.HIDDEN:
+            self.assertEqual((address, client.get(address).status_code), (address, 200))
+        home = client.get("/").get_data(as_text=True)
+        for kept in ("data-inbox-list", "Not scheduled", "data-task-list", 'href="/tasks"', "project-switcher-button"):
+            self.assertTrue(kept in home, kept)
 
 
 if __name__ == "__main__":
