@@ -8,7 +8,10 @@ Run with ``python -m unittest discover tests`` from the repository root.
 import os
 import tempfile
 import unittest
+from datetime import timedelta
 from unittest import mock
+
+from sqlalchemy.exc import SQLAlchemyError
 
 _DB_DIR = tempfile.mkdtemp(prefix="demo-test-")
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_DB_DIR, 'app.db')}"
@@ -110,6 +113,97 @@ class DemoPagesTest(unittest.TestCase):
         home = client.get("/").get_data(as_text=True)
         for kept in ("data-inbox-list", "Not scheduled", "Show tags", "data-task-list", 'href="/tasks"', "project-switcher-button"):
             self.assertTrue(kept in home, kept)
+
+
+class DemoDailyRefreshTest(unittest.TestCase):
+    """The first visit of a day rebuilds the sample data; the rest leave it alone."""
+
+    FETCH = {"X-Requested-With": "fetch"}
+
+    def setUp(self):
+        self.app = self._app(demo=True)
+        with self.app.app_context():
+            seed_demo_data(self.app, reset=True)
+        self._age()
+
+    def _app(self, demo):
+        with mock.patch.object(Config, "DEMO_MODE", demo):
+            app = create_app()
+        app.config.update(DEFAULT_LOGIN_EMAIL=EMAIL, DEFAULT_LOGIN_PASSWORD="sample")
+        return app
+
+    def _age(self):
+        """Make the data look a day old, with a matter that a reset removes."""
+        with self.app.app_context():
+            user = User.query.filter_by(email=EMAIL).one()
+            user.created_at -= timedelta(days=1)
+            db.session.add(Project(owner=user, title="Left from yesterday", short_goal="", long_goal="", is_matter=True))
+            db.session.commit()
+
+    def _signed_in(self, app=None):
+        client = (app or self.app).test_client()
+        client.post("/auth/login", data={"email": EMAIL, "password": "sample"})
+        return client
+
+    def _titles(self):
+        with self.app.app_context():
+            return {matter.title for matter in Project.query.join(User).filter(User.email == EMAIL)}
+
+    def test_the_first_visit_waits_and_then_opens_the_page_asked_for(self):
+        client = self._signed_in()
+        answer = client.get("/matters/?tab=all")
+        self.assertEqual(answer.status_code, 302)
+        waiting = client.get(answer.headers["Location"])
+        self.assertEqual(waiting.status_code, 200)
+        self.assertIn('data-next="/matters/?tab=all"', waiting.get_data(as_text=True))
+        self.assertIn("Left from yesterday", self._titles())
+
+        self.assertEqual(client.post("/demo/refresh", headers=self.FETCH).get_json(), {"ok": True})
+        self.assertNotIn("Left from yesterday", self._titles())
+        self.assertEqual(len(self._titles()), 7)
+        home = client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn("Welcome back.", home.get_data(as_text=True))
+
+    def test_other_visitors_stay_signed_in(self):
+        first, second = self._signed_in(), self._signed_in()
+        first.post("/demo/refresh", headers=self.FETCH)
+        self.assertEqual(second.get("/").status_code, 200)
+
+    def test_fresh_data_is_left_alone(self):
+        client = self._signed_in()
+        client.post("/demo/refresh", headers=self.FETCH)
+        with self.app.app_context():
+            user = User.query.filter_by(email=EMAIL).one()
+            db.session.add(Project(owner=user, title="From today", short_goal="", long_goal="", is_matter=True))
+            db.session.commit()
+        client.post("/demo/refresh", headers=self.FETCH)
+        self.assertIn("From today", self._titles())
+        self.assertEqual(client.get("/demo/refresh").status_code, 302)
+
+    def test_a_failure_lets_the_visitor_in_with_the_old_data(self):
+        client = self._signed_in()
+        with mock.patch("app.demo._seed_matters", side_effect=SQLAlchemyError("no")):
+            with self.assertLogs(self.app.logger, "ERROR"):
+                answer = client.post("/demo/refresh", headers=self.FETCH)
+        self.assertEqual(answer.status_code, 500)
+        self.assertIn("Left from yesterday", self._titles())
+        self.assertEqual(client.get("/").status_code, 200)
+        self.assertEqual(self._signed_in().get("/").status_code, 302)
+
+    def test_it_never_leads_off_the_site(self):
+        client = self._signed_in()
+        for target in ("https://example.com/", "//example.com", "/\\example.com", "/\t/example.com"):
+            page = client.get("/demo/refresh", query_string={"next": target}).get_data(as_text=True)
+            self.assertIn('data-next="/"', page, target)
+
+    def test_signed_out_and_ordinary_installations_have_none_of_it(self):
+        self.assertEqual(self.app.test_client().post("/demo/refresh", headers=self.FETCH).status_code, 401)
+        self.assertIn("Left from yesterday", self._titles())
+        client = self._signed_in(self._app(demo=False))
+        self.assertEqual(client.get("/").status_code, 200)
+        self.assertEqual(client.post("/demo/refresh").status_code, 404)
+        self.assertIn("Left from yesterday", self._titles())
 
 
 if __name__ == "__main__":

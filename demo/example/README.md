@@ -33,20 +33,19 @@ DEMO_MODE=1 DEFAULT_LOGIN_EMAIL=demo@example.com DEFAULT_LOGIN_PASSWORD=demo REG
 rm -f demo/example/app.db && DEMO_MODE=1 DEFAULT_LOGIN_EMAIL=demo@example.com DEFAULT_LOGIN_PASSWORD=demo DATABASE_URL=sqlite:///demo/example/app.db flask --app run.py seed-demo
 ```
 
-## This file goes stale, and the day slots make that obvious
+## Keeping the dates fresh
 
-Everything dated is seeded relative to the moment the file is built. Work sessions merely thin
-out as it ages, but **the day slots are worse**: the day after this file is built, its "today"
-slots are in the past, and the dashboard — the first screen a visitor sees — shows three empty
-slots. Rebuild it on the day you deploy.
+Everything dated is seeded relative to the moment the file is built, so a day later its "today"
+is in the past. The app takes care of that itself: the first time someone opens the demo on a new
+day, after signing in, a waiting page rebuilds the sample data and then opens the page they asked
+for. There is nothing to schedule. This works for the demo account only, the one named by
+`DEFAULT_LOGIN_EMAIL` and `DEFAULT_LOGIN_PASSWORD`.
 
-A deployed demo starts out fine, because the entrypoint seeds it on first boot. It does **not**
-stay fine: `seed-demo` is idempotent, so restarts never refresh the dates. A demo left running
-for a week shows an empty dashboard too. Re-seed it on a schedule, for example daily:
+To rebuild it by hand:
 
 ```bash
 docker compose exec web flask --app run.py seed-demo --reset
 ```
 
 The password here is public on purpose. The account holds nothing but the content above, and in
-demo mode every write, including changing the password, is refused.
+demo mode every write a visitor can make, including changing the password, is refused.
