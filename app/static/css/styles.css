@@ -1783,47 +1783,6 @@
     text-transform: uppercase;
 }
 
-.demo-doc {
-    overflow-wrap: anywhere;
-}
-
-.demo-doc > :first-child {
-    margin-top: 0;
-}
-
-.demo-doc > :last-child {
-    margin-bottom: 0;
-}
-
-.demo-doc pre,
-.demo-doc table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-}
-
-.demo-doc pre {
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-}
-
-.demo-doc table {
-    border-collapse: collapse;
-}
-
-.demo-doc th,
-.demo-doc td {
-    padding: 0.4rem 0.75rem;
-    border: 1px solid var(--border);
-    text-align: left;
-}
-
-.demo-doc th {
-    background: var(--surface-2);
-}
-
 /* ---------------------------------------------------------------- */
 /* Daily project slots (A/B/C), the schedule page and the planner.    */
 /* ---------------------------------------------------------------- */

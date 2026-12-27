@@ -85,12 +85,14 @@ class DemoPagesTest(unittest.TestCase):
         with app.app_context():
             seed_demo_data(app, reset=True)
         client = app.test_client()
+        self.login_page = client.get("/auth/login").get_data(as_text=True)
         answer = client.post("/auth/login", data={"email": EMAIL, "password": "sample"})
         self.assertEqual(answer.status_code, 302)
         return client
 
     def test_the_demo_shows_matters_only(self):
         client = self._client(demo=True)
+        self.assertFalse("About the project" in self.login_page)
         for address in self.HIDDEN:
             answer = client.get(address)
             self.assertEqual((address, answer.status_code), (address, 302))

@@ -196,8 +196,8 @@ The schema in the code matches the latest migration (`20261216_0046`).
    ([app/time_tracking/service.py](../app/time_tracking/service.py)). Sensitive — easy to get wrong when changing things.
 9. **Demo mode installs nothing when it is off.** `register_demo_mode` ([app/demo.py](../app/demo.py)),
    called once from `create_app`, returns straight after setting `demo_mode = False` in `app.jinja_env.globals`
-   unless `DEMO_MODE` is set. Only then does it register the `before_request` write guard, render
-   `DEMO_DOC_PATH` (once, at startup) and add the `seed-demo` command. It deliberately stays out of
+   unless `DEMO_MODE` is set. Only then does it register the `before_request` hooks (the write
+   guard and the hidden pages) and add the `seed-demo` command. It deliberately stays out of
    `inject_feature_flags` — that context processor runs on every render and already queries the database,
    so the flag is a Jinja global instead. Point 5 still applies in demo mode: the guard only stops writes
    on `POST`/`PUT`/`PATCH`/`DELETE`, so the timeline still seeds itself on a GET. The demo shows
