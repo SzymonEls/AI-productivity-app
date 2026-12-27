@@ -76,7 +76,7 @@ class DemoMattersTest(unittest.TestCase):
 class DemoPagesTest(unittest.TestCase):
     """What the demo leaves out, and that an ordinary installation keeps it."""
 
-    HIDDEN = ("/tasks", "/inbox/capture", "/projects/timeline-view", "/projects/archived", "/projects/create")
+    HIDDEN = ("/tasks", "/inbox/capture", "/projects/timeline-view", "/projects/archived", "/projects/create", "/projects/tags")
 
     def _client(self, demo):
         with mock.patch.object(Config, "DEMO_MODE", demo):
@@ -99,7 +99,7 @@ class DemoPagesTest(unittest.TestCase):
             self.assertTrue(answer.headers["Location"].endswith("/matters/"), address)
         home = client.get("/").get_data(as_text=True)
         self.assertTrue("Matters needing attention" in home)
-        for gone in ("data-inbox-list", "Not scheduled", "data-task-list", 'href="/tasks"', "project-switcher-button"):
+        for gone in ("data-inbox-list", "Not scheduled", "Show tags", "data-task-list", 'href="/tasks"', "project-switcher-button"):
             self.assertFalse(gone in home, gone)
         self.assertFalse("data-task-list" in client.get("/projects/schedule").get_data(as_text=True))
 
@@ -108,7 +108,7 @@ class DemoPagesTest(unittest.TestCase):
         for address in self.HIDDEN:
             self.assertEqual((address, client.get(address).status_code), (address, 200))
         home = client.get("/").get_data(as_text=True)
-        for kept in ("data-inbox-list", "Not scheduled", "data-task-list", 'href="/tasks"', "project-switcher-button"):
+        for kept in ("data-inbox-list", "Not scheduled", "Show tags", "data-task-list", 'href="/tasks"', "project-switcher-button"):
             self.assertTrue(kept in home, kept)
 
 
