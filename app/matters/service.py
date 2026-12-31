@@ -84,6 +84,24 @@ def session_counts(matter_ids, today=None):
     return {matter_id: tuple(value) for matter_id, value in counts.items()}
 
 
+def past_sessions(matter, today=None):
+    """``[(booking, state)]`` of the sessions that are over, the latest first.
+
+    The state is "done", "failed" (marked so) or "missed" (its day went by and
+    it was never ticked). Only the done ones count towards the sessions needed.
+    """
+    today = today or today_local()
+    sessions = []
+    for booking in sorted(matter.day_slots, key=lambda entry: (entry.slot_date, entry.slot), reverse=True):
+        if booking.is_done:
+            sessions.append((booking, "done"))
+        elif booking.is_failed:
+            sessions.append((booking, "failed"))
+        elif booking.slot_date < today:
+            sessions.append((booking, "missed"))
+    return sessions
+
+
 def postpone(matter, until, today=None):
     """Put the matter off until ``until`` (None stops postponing it).
 

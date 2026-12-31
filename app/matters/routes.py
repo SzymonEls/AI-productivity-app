@@ -24,6 +24,7 @@ from .service import (
     postpone as postpone_matter,
     matter_state,
     matters_needing_attention,
+    past_sessions,
     reopen,
     states_for,
     tracked_time,
@@ -35,6 +36,8 @@ from .service import (
 matters_bp = Blueprint("matters", __name__, url_prefix="/matters")
 
 MATTER_VIEWS = ("chains", "attention", "done")
+# A matter's page lists this many of its latest sessions that are over.
+PAST_SESSIONS_SHOWN = 8
 # Where a form posted from more than one page goes back to.
 RETURN_TO = {"home": "main.home", "matters": "matters.index"}
 
@@ -151,11 +154,7 @@ def matter_detail(matter_id):
         today=today,
         tomorrow=today + timedelta(days=1),
         upcoming_sessions=sessions,
-        done_sessions=sorted(
-            (booking for booking in matter.day_slots if booking.is_done),
-            key=lambda booking: booking.slot_date,
-            reverse=True,
-        )[:5],
+        past_sessions=past_sessions(matter, today)[:PAST_SESSIONS_SHOWN],
         waiting_choices=waiting_choices(matter),
         tracked_label=duration_label(total_seconds),
         time_entries=[

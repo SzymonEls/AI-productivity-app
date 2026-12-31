@@ -860,6 +860,23 @@ class MatterTests(McpTestCase):
         state = self.call("get_matter", matter_id=matter["id"])["matter"]
         self.assertEqual((state["sessions_done"], state["sessions_planned"], state["status"]), (1, 1, "attention"))
 
+    def test_past_sessions_say_which_were_done_failed_or_missed(self):
+        matter = self.matter(sessions_needed=3)
+        today = today_local()
+        for days_ago, fields in ((3, {"is_done": True}), (2, {"is_failed": True}), (1, {}), (0, {})):
+            day = today - timedelta(days=days_ago)
+            db.session.add(ProjectDaySlot(user_id=self.user.id, project_id=matter["id"], slot_date=day, slot="B", **fields))
+        db.session.commit()
+        state = self.call("get_matter", matter_id=matter["id"])["matter"]
+        self.assertEqual([entry["state"] for entry in state["past_sessions"]], ["missed", "failed", "done"])
+        self.assertEqual([entry["date"] for entry in state["planned_sessions"]], [today.isoformat()])
+        with self.client.session_transaction() as session:
+            session["_user_id"] = self.user.get_id()
+            session["_fresh"] = True
+        page = self.client.get(f"/matters/{matter['id']}").get_data(as_text=True)
+        for name in ("done", "failed", "missed"):
+            self.assertEqual(page.count(f"matter-session-row is-{name}"), 1, name)
+
     def test_postponed_to_a_later_day_is_ok_until_then(self):
         matter = self.matter()
         refused = self.call("update_matter", matter_id=matter["id"], postponed_until=today_local().isoformat())
