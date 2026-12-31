@@ -1270,7 +1270,8 @@ def list_matters(user, arguments):
 @tool(
     "get_matter",
     "One matter in full: its status, its Markdown plan, 'done when' (what has to be true to call "
-    "it closed), its sessions booked from today on, the time tracked on it, and its chain - the "
+    "it closed), its sessions booked from today on, its past ones (each done, failed or missed), "
+    "the time tracked on it, and its chain - the "
     "matters before it (what it waits for, and what that waits for) and after it (the matters "
     "waiting on it).",
     {"matter_id": MATTER_ID},
@@ -1290,6 +1291,11 @@ def get_matter(user, arguments):
             _planned_session(entry)
             for entry in upcoming_bookings(user.id, matter.id)
             if not entry.is_done and not entry.is_failed
+        ],
+        # Over, the latest first: done, failed, or missed (its day went by unticked).
+        "past_sessions": [
+            {**_planned_session(entry), "state": session_state}
+            for entry, session_state in matter_service.past_sessions(matter)
         ],
         "tracked": format_duration(total_seconds),
         "chain_before": [

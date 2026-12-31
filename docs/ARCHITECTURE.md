@@ -948,7 +948,8 @@ The schema in the code matches the latest migration (`20261216_0046`).
       through), the plan as one block (the project page's block editor, saved through
       `POST /matters/<id>/edit`), the deadline after it, then the matters waiting on it. The side
       column has the status with the three conditions (the plan block itself has no summary
-      chips: the side column says it all), the sessions (needed is a stepper), "Done
+      chips: the side column says it all), the sessions (needed is a stepper; done ones green, failed and missed ones
+      grey, from `past_sessions` in service.py), "Done
       when" in place of Thoughts, and the time tracked. ✓ Mark done is a menu of two:
       **Session done** ticks today's session (green, "Done", on Home and the schedule) and
       leaves the matter open (`POST /matters/<id>/session-done`, `done` 1 or 0 to open it
@@ -994,7 +995,7 @@ The schema in the code matches the latest migration (`20261216_0046`).
       the new matter's page. "Matters needing attention" sits before Calendar & notes while there is any, each
       with why, Postpone (a few days, a week or two, or a date) and Plan.
     - **Export**: `matters/` and `matters/done/`, a project's file layout with `kind: matter` (and `postponed_times` once it has been put off).
-    - **MCP**: list_matters, get_matter (plan, done when, chain, tracked time), create_matter,
+    - **MCP**: list_matters, get_matter (plan, done when, planned and past sessions, chain, tracked time), create_matter,
       update_matter, set_matter_done, delete_matter (each matter with `is_postponed`, true while
       `postponed_until` is after today, `postpone_count` and `suggests_close`; the server's
       instructions say to ask whether to close one that suggests it before postponing it

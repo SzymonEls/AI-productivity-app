@@ -255,13 +255,13 @@
                 </div>
                 <div class="mb-2">{{ session_count(state) }}</div>
                 {% set planned = upcoming_sessions | rejectattr("is_done") | rejectattr("is_failed") | list %}
-                {% for booking in done_sessions %}
-                    <div class="matter-session-row is-done"><span><span class="matter-block">{{ booking.slot }}</span>{{ day_label(booking.slot_date) }}</span><span>✓ done</span></div>
+                {% for booking, session_state in past_sessions %}
+                    <div class="matter-session-row is-{{ session_state }}"><span><span class="matter-block">{{ booking.slot }}</span>{{ day_label(booking.slot_date) }}</span><span>{{ {"done": "✓ done", "failed": "✗ failed", "missed": "missed"}[session_state] }}</span></div>
                 {% endfor %}
                 {% for booking in planned %}
                     <div class="matter-session-row"><span><span class="matter-block">{{ booking.slot }}</span>{{ "Today" if booking.slot_date == today else day_label(booking.slot_date) }}</span><span class="text-muted small">planned</span></div>
                 {% endfor %}
-                {% if not done_sessions and not planned %}
+                {% if not past_sessions and not planned %}
                     <p class="planned-sessions-empty mb-0">Nothing booked yet.</p>
                 {% endif %}
                 {% if not is_done %}

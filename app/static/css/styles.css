@@ -5297,8 +5297,11 @@ a.matter-tl-title:hover { text-decoration: underline; }
     font-size: 0.75rem;
     font-weight: 700;
 }
-.matter-session-row.is-done { color: var(--muted-foreground); }
-.matter-session-row.is-done .matter-block { background: var(--muted); color: var(--muted-foreground); }
+.matter-session-row.is-done { color: var(--success); }
+.matter-session-row.is-done .matter-block { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+/* Failed, or its day went by unticked: grey, since it counts for nothing. */
+.matter-session-row.is-failed, .matter-session-row.is-missed { color: var(--muted-foreground); }
+.matter-session-row.is-failed .matter-block, .matter-session-row.is-missed .matter-block { background: var(--muted); color: var(--muted-foreground); }
 .matter-stepper { display: inline-flex; align-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .matter-stepper button { width: 1.8rem; height: 1.7rem; border: 0; background: var(--surface-2); color: var(--muted-foreground); }
 .matter-stepper button:disabled { opacity: 0.4; }
