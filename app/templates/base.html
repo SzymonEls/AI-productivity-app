@@ -310,6 +310,17 @@
                             <button type="button" class="settings-segment" data-value="sheets">Sheets</button>
                         </div>
                     </div>
+                    {% if not demo_mode %}
+                    <div class="settings-group">
+                        <div class="settings-label">{{ icon("calendar") }}“Not scheduled” on the home page</div>
+                        <p class="settings-hint">The list of projects with no next session planned. Saved to your account, so it applies on every device.</p>
+                        <div class="settings-segments" role="group" aria-label="Not scheduled on the home page" data-not-scheduled-setting data-url="{{ url_for('main.save_not_scheduled_setting') }}">
+                            <button type="button" class="settings-segment{% if not current_user.is_not_scheduled_hidden %} is-active{% endif %}" data-value="show">Show</button>
+                            <button type="button" class="settings-segment{% if current_user.is_not_scheduled_hidden %} is-active{% endif %}" data-value="hide">Hide</button>
+                        </div>
+                        <p class="text-danger small mt-2 mb-0" data-not-scheduled-error role="alert" hidden></p>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -524,6 +535,41 @@
                 }
             });
         })();
+
+        {% if not demo_mode %}
+        // App settings: the home page's Not scheduled widget. Unlike the ones
+        // above it is kept on the account, so it is saved before it shows.
+        (() => {
+            const group = document.querySelector("[data-not-scheduled-setting]");
+            if (!group) { return; }
+            const buttons = group.querySelectorAll(".settings-segment");
+            const error = document.querySelector("[data-not-scheduled-error]");
+            buttons.forEach((button) => {
+                button.addEventListener("click", async () => {
+                    const hidden = button.dataset.value === "hide";
+                    error.hidden = true;
+                    buttons.forEach((other) => { other.disabled = true; });
+                    try {
+                        const response = await fetch(group.dataset.url, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+                            body: JSON.stringify({ hidden }),
+                        });
+                        const payload = await response.json().catch(() => ({}));
+                        if (!response.ok || !payload.ok) { throw new Error(payload.message || ""); }
+                        buttons.forEach((other) => other.classList.toggle("is-active", other === button));
+                        const widget = document.querySelector("[data-not-scheduled]");
+                        if (widget) { widget.hidden = hidden; }
+                    } catch (failure) {
+                        error.textContent = failure.message || "Failed to save the setting.";
+                        error.hidden = false;
+                    } finally {
+                        buttons.forEach((other) => { other.disabled = false; });
+                    }
+                });
+            });
+        })();
+        {% endif %}
 
         // Project switcher (command palette)
         (() => {

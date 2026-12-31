@@ -1,8 +1,10 @@
 from datetime import date, timedelta
 
-from flask import Blueprint, current_app, jsonify, redirect, render_template, send_from_directory, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, send_from_directory, url_for
 from flask_login import current_user, login_required
+from sqlalchemy.exc import SQLAlchemyError
 
+from ..extensions import db
 from ..integrations.feeds import events_by_date, has_stale_feeds
 from ..projects.day_notes import notes_from
 from ..projects.slots import (
@@ -103,6 +105,23 @@ def home():
         matters_attention=matters_needing_attention(current_user.id, today),
         tomorrow=today + timedelta(days=1),
     )
+
+
+@main_bp.route("/settings/not-scheduled", methods=["POST"])
+@login_required
+def save_not_scheduled_setting():
+    """Show or hide the home page's Not scheduled widget: JSON ``{"hidden": bool}``."""
+    data = request.get_json(silent=True)
+    hidden = data.get("hidden") if isinstance(data, dict) else None
+    if not isinstance(hidden, bool):
+        return jsonify({"ok": False, "message": "hidden must be true or false."}), 400
+    current_user.is_not_scheduled_hidden = hidden
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"ok": False, "message": "Failed to save the setting."}), 500
+    return jsonify({"ok": True, "message": f"Not scheduled is {'hidden from' if hidden else 'shown on'} the home page."})
 
 
 @main_bp.route("/health/history")

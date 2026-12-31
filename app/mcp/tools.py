@@ -38,6 +38,7 @@ from ..api import routes as api_routes
 from ..extensions import db
 from ..inbox import routes as inbox_routes
 from ..integrations.feeds import events_by_date
+from ..main import routes as main_routes
 from ..matters import service as matter_service
 from ..models import InboxItem, Project, ProjectDaySlot, ProjectMiniProject, Task
 from ..projects import routes as project_routes
@@ -375,7 +376,9 @@ PROJECT_ID = {"type": "integer", "description": "A project's id, from list_proje
     "other tasks and the ones left overdue, notes, calendar events, the running timer, how "
     "many thoughts wait in the inbox, and the projects with no next session planned - plus, in "
     "new plan mode, the mini-projects with fewer sessions planned than they need - and the "
-    "matters that need attention, with why.",
+    "matters that need attention, with why. is_not_scheduled_hidden says the user switched the "
+    "home page's Not scheduled widget off: they chose not to be reminded of what has no session "
+    "planned, so don't bring not_planned or mini_projects_to_plan up unasked.",
     read_only=True,
 )
 def get_today(user, arguments):
@@ -387,6 +390,7 @@ def get_today(user, arguments):
         "overdue_tasks": [serialize_task(task) for task in overdue_tasks(user.id, today)],
         "timer": _timer(active_entry_for_user(user.id)),
         "inbox_count": InboxItem.query.filter_by(user_id=user.id).count(),
+        "is_not_scheduled_hidden": bool(user.is_not_scheduled_hidden),
         "not_planned": [_brief(project) for project in unscheduled_projects(user.id)],
         "mini_projects_to_plan": [
             {
@@ -404,6 +408,17 @@ def get_today(user, arguments):
             _matter_summary(matter, state) for matter, state in matter_service.matters_needing_attention(user.id, today)
         ],
     }
+
+
+@tool(
+    "update_settings",
+    "Change the app's settings. is_not_scheduled_hidden hides (true) or shows (false) the home "
+    "page's Not scheduled widget; get_today says how it is set.",
+    {"is_not_scheduled_hidden": {"type": "boolean"}},
+    required=("is_not_scheduled_hidden",),
+)
+def update_settings(user, arguments):
+    return _through(main_routes.save_not_scheduled_setting, {"hidden": arguments.get("is_not_scheduled_hidden")})
 
 
 @tool(
