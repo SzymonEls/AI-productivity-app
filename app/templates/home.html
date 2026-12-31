@@ -267,7 +267,8 @@
                 <template data-inbox-row-template>{{ inbox_row() }}</template>
             </div>
 
-            <div class="dashboard-section">
+            {# Always on the page, so App settings can switch it without a reload. #}
+            <div class="dashboard-section" data-not-scheduled {% if current_user.is_not_scheduled_hidden %}hidden{% endif %}>
                 {% set unplanned_total = unplanned_projects|length + unplanned_mini_projects|length %}
                 <h2 class="h6 mb-1">Not scheduled{% if unplanned_total %} <span class="text-muted fw-normal">({{ unplanned_total }})</span>{% endif %}</h2>
                 <p class="text-muted small mb-3">No session planned after today{% if unplanned_mini_projects %}, or a mini-project with fewer sessions planned than it needs{% endif %}.</p>

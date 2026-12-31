@@ -54,6 +54,10 @@ class User(UserMixin, db.Model):
     calendar_refresh_minutes = db.Column(
         db.Integer, nullable=False, default=DEFAULT_REFRESH_MINUTES
     )
+    # The home page's "Not scheduled" widget, switched off in App settings. Here
+    # rather than in localStorage like the rest of that window, so that it holds
+    # on every device and Claude can see and change it too.
+    is_not_scheduled_hidden = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     projects = db.relationship(

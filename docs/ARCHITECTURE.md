@@ -65,6 +65,7 @@ All tables are in [app/models.py](../app/models.py). All of them have `created_a
   `calendar_refresh_minutes` is how stale a subscribed calendar may get before the schedule
   re-reads it — a taste rather than a deployment setting, so it lives here and is set on the
   Integrations page, clamped to 5…1440 both where it is saved and where it is read.
+  `is_not_scheduled_hidden` switches the home page's Not scheduled widget off (App settings).
 - **Project** — `title`, `short_goal`, `long_goal` (Markdown), `archived_long_goal`,
   the flags `is_starred`/`is_private`/`is_archived`. `is_archived` takes a project out of the
   planning without touching its bookings — see point 15. `is_private` is a curtain, not a permission:
@@ -251,7 +252,10 @@ The schema in the code matches the latest migration (`20261216_0046`).
     **Planning is not scored.** It used to be 40% of the number, which was wrong twice over: having
     booked ahead is the baseline rather than an achievement, and because it is normally complete it
     put a permanent floor under the score that no amount of missed sessions could break through. It
-    shows as the "Not scheduled" list on the same page instead.
+    shows as the "Not scheduled" list on the same page instead. App settings can switch that
+    widget off (`User.is_not_scheduled_hidden`, `POST /settings/not-scheduled`); it is on the
+    account rather than in localStorage like the rest of that window, so that Claude reaches it
+    too: get_today's `is_not_scheduled_hidden` and `update_settings` over MCP.
 
     **The week behind the score is drawn on request.** `health_history` works out the score as it
     stood on each of the last 15 days (`HEALTH_HISTORY_DAYS`) - each one over the 7 days before it,

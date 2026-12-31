@@ -860,6 +860,25 @@ class MatterTests(McpTestCase):
         state = self.call("get_matter", matter_id=matter["id"])["matter"]
         self.assertEqual((state["sessions_done"], state["sessions_planned"], state["status"]), (1, 1, "attention"))
 
+    def test_the_not_scheduled_widget_can_be_switched_off(self):
+        def widget():
+            with self.client.session_transaction() as session:
+                session["_user_id"] = self.user.get_id()
+                session["_fresh"] = True
+            home = self.client.get("/").get_data(as_text=True)
+            return home[home.index("data-not-scheduled ") :].split(">", 1)[0]
+
+        self.assertFalse(self.call("get_today")["is_not_scheduled_hidden"])
+        self.assertNotIn("hidden", widget())
+        self.assertTrue(self.call("update_settings", is_not_scheduled_hidden=True)["ok"])
+        self.assertTrue(self.call("get_today")["is_not_scheduled_hidden"])
+        self.assertIn("hidden", widget())
+        # The app's own switch, and what it refuses.
+        self.assertEqual(self.client.post("/settings/not-scheduled", json={"hidden": "no"}).status_code, 400)
+        self.assertTrue(self.client.post("/settings/not-scheduled", json={"hidden": False}).get_json()["ok"])
+        self.assertFalse(self.call("get_today")["is_not_scheduled_hidden"])
+        self.assertNotIn("hidden", widget())
+
     def test_past_sessions_say_which_were_done_failed_or_missed(self):
         matter = self.matter(sessions_needed=3)
         today = today_local()
